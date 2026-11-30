@@ -1,0 +1,2 @@
+.recruiter-list{display:grid;background:#fff;border:1px solid #e8eae3;border-radius:8px}.recruiter-row{display:flex;align-items:center;gap:11px;padding:13px 16px;border-bottom:1px solid #eff0eb}.recruiter-row:last-child{border-bottom:0}.recruiter-main{display:grid;gap:4px;min-width:0;flex:1}.recruiter-main b{font-size:10px}.recruiter-main small{font-size:8px;color:#92988f}.recruiter-id{font-size:8px;letter-spacing:.6px;color:#9da39a}
+@media(max-width:540px){.recruiter-row{flex-wrap:wrap}.recruiter-main{min-width:calc(100% - 55px)}.recruiter-id{margin-left:47px}}

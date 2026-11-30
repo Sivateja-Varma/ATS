@@ -8,7 +8,7 @@ const cachedUser = JSON.parse(localStorage.getItem('ats_user') || 'null');
 const state = {
   token: localStorage.getItem('ats_token') || '',
   user: cachedUser,
-  page: 'overview', jobs: [], applications: [], myApplications: [], pipelineApplications: [], candidates: [], clients: [],
+  page: 'overview', jobs: [], applications: [], myApplications: [], pipelineApplications: [], candidates: [], clients: [], recruiterAccounts: [],
   search: '', applicationSearch: '', applicationFilter: 'all', selectedJob: null, busy: false,
 };
 const app = document.querySelector('#app');
@@ -40,7 +40,7 @@ function shell(content, active = state.page) {
   const person = state.user || {};
   const recruiter = ['recruiter', 'staffing'].includes(person.role);
   const nav = recruiter
-    ? [['overview', '◫', 'Overview'], ['jobs', '▤', 'Job postings'], ['all-applications', '↗', 'Applications'], ['talent', '⌕', 'Talent search'], ['clients', '◎', 'Clients']]
+    ? [['overview', '◫', 'Overview'], ['jobs', '▤', 'Job postings'], ['all-applications', '↗', 'Applications'], ...(person.role === 'staffing' ? [['recruiters', '♙', 'Recruiter accounts']] : []), ['talent', '⌕', 'Talent search'], ['clients', '◎', 'Clients']]
     : [['overview', '◫', 'Overview'], ['jobs', '▤', 'Find a job'], ['applications', '↗', 'My applications'], ['profile', '◉', 'My profile']];
   return `<div class="shell"><aside class="sidebar">
       <a class="brand" href="#overview"><span class="brand-mark">n</span><span>northstar<span class="brand-dot">.</span><small>HIRING, IN FOCUS</small></span></a>
@@ -142,6 +142,9 @@ function talentPage() {
 function clientsPage() {
   return `${pageHead('PARTNERS IN THE WORK', 'Client partners', 'Strong partnerships make meaningful work possible.', `<button class="btn btn-primary" data-action="new-client">＋ <span>Add a client</span></button>`)}${state.clients.length ? `<div class="client-grid">${state.clients.map((client) => `<article class="client-card"><span class="company-logo client-logo">${initials(client.client_name)}</span><h3>${esc(client.client_name)}</h3><p>${esc(client.client_email)}</p><div class="client-address">${esc([client.client_address_1, client.client_address_2].filter(Boolean).join(', ') || 'Address not provided')}</div><span class="client-id">CLIENT-${String(client.client_id).padStart(4, '0')}</span><button class="text-btn" data-action="client-history" data-id="${client.client_id}">View hiring history <span>→</span></button></article>`).join('')}</div>` : empty('◎', 'Your client list is ready to grow', 'Add a partner to keep every relationship close at hand.')}`;
 }
+function recruitersPage() {
+  return `${pageHead('STAFFING WORKSPACE', 'Recruiter accounts', 'Create recruiter access for your hiring team.', `<button class="btn btn-primary" data-action="new-recruiter">＋ <span>Add recruiter</span></button>`)}<div class="application-intro"><span class="intro-icon">♙</span><div><b>Recruiter access is managed by staffing.</b><p>New recruiters can sign in after you create their account here.</p></div></div>${state.recruiterAccounts.length ? `<div class="recruiter-list">${state.recruiterAccounts.map((recruiter) => `<article class="recruiter-row"><span class="avatar candidate-avatar">${initials(recruiter.name)}</span><div class="recruiter-main"><b>${esc(recruiter.name)}</b><small>${esc(recruiter.email)}</small></div><span class="status-pill open">recruiter</span><span class="recruiter-id">ACCOUNT #${recruiter.id}</span></article>`).join('')}</div>` : empty('♙', 'No recruiter accounts yet', 'Add a recruiter to give your team access to jobs and applicants.')}`;
+}
 function render() {
   if (!state.user) return renderAuth();
   let content;
@@ -152,6 +155,7 @@ function render() {
     case 'profile': content = profilePage(); break;
     case 'talent': content = talentPage(); break;
     case 'clients': content = clientsPage(); break;
+    case 'recruiters': content = recruitersPage(); break;
     default: content = overviewPage(); state.page = 'overview';
   }
   app.innerHTML = shell(content);
@@ -192,7 +196,8 @@ async function loadWorkspace() {
   const applicationPromise = recruiter ? api('applications', '/applications').catch(() => []) : Promise.resolve([]);
   const myApplicationsPromise = recruiter ? Promise.resolve([]) : api('seeker', '/myapplications').catch(() => []);
   const clientsPromise = recruiter ? api('recruiter', '/clients').catch(() => JSON.parse(localStorage.getItem('ats_clients') || '[]')) : Promise.resolve([]);
-  [state.jobs, state.seeker, state.applications, state.clients, state.myApplications] = await Promise.all([jobsPromise, seekerPromise, applicationPromise, clientsPromise, myApplicationsPromise]);
+  const recruiterAccountsPromise = state.user?.role === 'staffing' ? api('auth', '/users').then((users) => users.filter((user) => user.role === 'recruiter')).catch(() => []) : Promise.resolve([]);
+  [state.jobs, state.seeker, state.applications, state.clients, state.myApplications, state.recruiterAccounts] = await Promise.all([jobsPromise, seekerPromise, applicationPromise, clientsPromise, myApplicationsPromise, recruiterAccountsPromise]);
   if (recruiter) state.seeker = null;
   if (state.selectedJob) await loadApplicants(state.selectedJob);
 }
@@ -231,6 +236,7 @@ async function handleAction(action, id) {
     if (action === 'refresh') { await loadWorkspace(); render(); notify('Workspace refreshed.'); }
     if (action === 'new-job') showJobModal();
     if (action === 'new-client') showClientModal();
+    if (action === 'new-recruiter') showRecruiterModal();
     if (action === 'assign-client') showAssignClientModal(Number(id));
     if (action === 'view-applicants') { await loadApplicants(Number(id)); renderApplicantsModal(id); }
     if (action === 'apply') await applyToJob(Number(id));
@@ -271,6 +277,20 @@ function showAssignClientModal(jobId) {
 function showClientModal() {
   document.body.insertAdjacentHTML('beforeend', modal('client', 'Add a client partner', `<form id="client-form" class="form-stack modal-form"><label class="field-label">Company name<input name="client_name" required minlength="2" placeholder="Company name" /></label><label class="field-label">Contact email<input name="client_email" required type="email" placeholder="hello@company.com" /></label><label class="field-label">Address line 1<input name="client_address_1" placeholder="Street address" /></label><label class="field-label">Address line 2<input name="client_address_2" placeholder="City, region, postal code" /></label></form>`, 'Add client'));
   document.querySelector('#client-form').addEventListener('submit', async (event) => { event.preventDefault(); const values = Object.fromEntries(new FormData(event.currentTarget)); Object.keys(values).forEach((key) => { if (!values[key]) values[key] = null; }); try { const created = await api('recruiter', '/addClient', { method: 'POST', body: values }); if (state.user.role !== 'staffing') { state.clients = [...state.clients, created]; localStorage.setItem('ats_clients', JSON.stringify(state.clients)); } document.querySelector('.modal-backdrop').remove(); await loadWorkspace(); render(); notify('Client partner added.'); } catch (error) { notify(error.message, 'error'); } });
+}
+function showRecruiterModal() {
+  document.body.insertAdjacentHTML('beforeend', modal('recruiter-account', 'Add a recruiter account', `<form id="recruiter-account-form" class="form-stack modal-form"><div class="form-helper">This creates a recruiter login. Share the email and temporary password with the new team member.</div><label class="field-label">Full name<input name="name" required placeholder="Recruiter name" autocomplete="name" /></label><label class="field-label">Work email<input name="email" required type="email" placeholder="name@company.com" autocomplete="email" /></label><label class="field-label">Temporary password<input name="user_pass" required type="password" minlength="8" placeholder="At least 8 characters" autocomplete="new-password" /></label></form>`, 'Create recruiter'));
+  document.querySelector('#recruiter-account-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      const created = await api('auth', '/registerRecruiter', { method: 'POST', body: values });
+      state.recruiterAccounts = [...state.recruiterAccounts, created];
+      document.querySelector('.modal-backdrop')?.remove();
+      state.page = 'recruiters'; render();
+      notify(`Recruiter account created for ${created.email}.`);
+    } catch (error) { notify(error.message, 'error'); }
+  });
 }
 function renderApplicantsModal(jobId) {
   document.querySelector('.modal-backdrop[data-close="applicants"]')?.remove();

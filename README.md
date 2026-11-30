@@ -23,7 +23,7 @@ npm run dev
 
 Open the local URL printed by Vite (usually `http://localhost:5173`). The frontend proxy sends `/api/seeker`, `/api/recruiter`, `/api/applications`, and `/api/auth` to ports 8000, 8001, 8002, and 8003 respectively.
 
-Create a candidate account from the sign-in screen. To demo recruiting, sign in with an existing `recruiter` or `staffing` account; the current auth service only allows public registration as a seeker and restricts recruiter creation to staffing users.
+Create a candidate account from the sign-in screen. To demo recruiting, sign in with an existing `recruiter` or `staffing` account; public registration creates seekers only. Staffing users can create recruiter accounts from the **Recruiter accounts** workspace page.
 
 ## Included demo flows
 

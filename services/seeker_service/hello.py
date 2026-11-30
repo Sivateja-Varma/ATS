@@ -51,7 +51,8 @@ def allSeekers(session:SessionDep,search:str|None=None):
   if search is not None:
      seekers=session.exec(select(Seeker).where(cast(Seeker.strengths, String).contains(search))
         ).fetchall()
-     return seekers 
+     storage=[{"id":seeker.id,"name":seeker.name,"strengths":seeker.strengths,"resume_path":f"{os.getenv("LOCAL_PATH")}{seeker.resume_path}","user_id":seeker.user_id,"email":seeker.email,"resume_processing_status":seeker.resume_processing_status} for seeker in seekers]
+     return storage  
   seekers=session.exec(select(Seeker)).all()
   storage=[{"id":seeker.id,"name":seeker.name,"strengths":seeker.strengths,"resume_path":f"{os.getenv("LOCAL_PATH")}{seeker.resume_path}","user_id":seeker.user_id,"email":seeker.email,"resume_processing_status":seeker.resume_processing_status} for seeker in seekers]
   return storage
@@ -318,9 +319,7 @@ async def myApplications(request:Request,session:SessionDep,user:dict=Depends(Ro
    query=select(Seeker).where(Seeker.user_id==user.get("id"))
    green = await run_in_threadpool(session.exec,query)
    if green:
-      print("i am green")
       person=green.first()
-      print(person.id)
       async with app.state.messageSesh.get("http://127.0.0.1:8002/applications",params={"cand_id":person.id},headers=internal_headers) as resp:
             apps= await resp.json()
             if resp.status!=200:

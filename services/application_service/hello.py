@@ -127,7 +127,7 @@ async def createApplication(session:SessionDep,apply:ApplicationPublic,backgroun
     if job.get('status') not in ["hold","closed"]:
         score=0
         seeker_strengths = {s.lower() for s in seeker.get('strengths', [])}
-        job_keywords=job.get('keywords',[],)
+        job_keywords={k.lower() for k in job.get('keywords',[],)}
         for i in job_keywords:
           if any(is_match_helper(seeker_strength=strength,keyword=i,threshold=80) for strength in seeker_strengths):
             score+=1
