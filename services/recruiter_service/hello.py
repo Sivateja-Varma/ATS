@@ -4,7 +4,7 @@ import aiohttp
 from Shared.finalToken import RoleCheck
 from fastapi.concurrency import run_in_threadpool
 from sqlmodel import select,null,cast,String
-from .models import JobPostPublic,JobPost,Keyword,JobStatus,ClientPublic,Client,ClientHistoryPublic
+from .models import JobPostPublic,JobPost,Keyword,JobStatus,ClientPublic,Client,ClientHistoryPublic,ClientJobPublic,ExecPublic,ExecReq,Exec
 from .db import SessionDep
 
 @asynccontextmanager
@@ -172,7 +172,21 @@ async def appProgress(session:SessionDep,app_id:int,user:dict=Depends(RoleCheck(
 @app.get('/clientHistory',status_code=status.HTTP_200_OK,response_model=ClientHistoryPublic,summary="get client history",description="this includes all the jobs posted by this particular company through our ats portal")
 def clientHistory(session:SessionDep,id:int,user:dict=Depends(RoleCheck(['staffing','recruiter']))):
    client_history=session.get(Client,id)
-   return client_history
+   if client_history is None:
+      raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="client not found")
+   jobs=session.exec(select(JobPost).where(JobPost.client_id==id)).all()
+   executives=session.exec(select(Exec).where(Exec.client_id==id)).all()
+   return {
+      "client_id":client_history.client_id,
+      "client_name":client_history.client_name,
+      "client_email":client_history.client_email,
+      "client_address_1":client_history.client_address_1,
+      "client_address_2":client_history.client_address_2,
+      "job_postings":jobs,
+      "executives":executives,
+      "job_count":len(jobs),
+      "executive_count":len(executives),
+   }
 
 
 @app.post("/addClient",status_code=status.HTTP_201_CREATED,summary="client onboarding",description="Endpoint to onboard a client entity")
@@ -206,4 +220,73 @@ def tagJob(session:SessionDep,job_id:int,client_id:int,recuiter:dict=Depends(Rol
    except Exception as e:
       raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail="duplicates not allowed")
 
-# client soft offloading after the demo
+# client soft offloading after the demo to -> hold status front end color change
+
+@app.post("/createExec",status_code=status.HTTP_201_CREATED,summary="endpoint to create an executive",description="create an HR executive that can be assigned to a client or job",response_model=ExecPublic)
+def createExec(session:SessionDep,chap:ExecReq,user:dict=Depends(RoleCheck(['staffing','recruiter']))):
+   try:
+    job=session.get(JobPost,chap.job_id) if chap.job_id is not None else None
+    if chap.job_id is not None and job is None:
+       raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="job not found")
+    client_id=chap.client_id if chap.client_id is not None else (job.client_id if job else None)
+    if client_id is not None and session.get(Client,client_id) is None:
+       raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="client not found")
+    if job is not None and chap.client_id is not None and job.client_id not in (None,chap.client_id):
+       raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="job belongs to another client")
+    executive=Exec(name=chap.name,email=chap.email,phone=chap.phone,client_id=client_id)
+    session.add(executive)
+    session.commit()
+    session.refresh(executive)
+    if job is not None:
+       if job.client_id is None and client_id is not None:
+          job.client_id=client_id
+       job.exec_id=executive.id
+       session.add(job)
+       session.commit()
+       session.refresh(executive)
+    return executive
+   except HTTPException:
+      raise
+   except Exception as e:
+      raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="try again")
+
+@app.put("/tagExec",status_code=status.HTTP_200_OK,summary="tag an executive to a client",description="associate an executive with a client",response_model=ExecPublic)
+def tagExec(session:SessionDep,client_id:int,exec_id:int,user:dict=Depends(RoleCheck(['staffing','recruiter']))):
+   try:
+    executive=session.get(Exec,exec_id)
+    if executive is None:
+       raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="executive not found")
+    client=session.get(Client,client_id)
+    if client is None:
+       raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="client not found")
+    executive.client_id=client_id
+    session.commit()
+    session.refresh(executive)
+    return executive
+   except HTTPException:
+      raise
+   except Exception as e:
+         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="try again")
+
+@app.put("/tagExecJob",status_code=status.HTTP_200_OK,summary="tag an executive to a job",description="associate an executive with a job",response_model=ClientJobPublic)
+def tagExecJob(session:SessionDep,job_id:int,exec_id:int,user:dict=Depends(RoleCheck(['staffing','recruiter']))):
+   try:
+    job=session.get(JobPost,job_id)
+    if job is None:
+       raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="job not found")
+    executive=session.get(Exec,exec_id)
+    if executive is None:
+       raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="executive not found")
+    if executive.client_id is not None and job.client_id not in (None,executive.client_id):
+       raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="executive belongs to another client")
+    if job.client_id is None and executive.client_id is not None:
+       job.client_id=executive.client_id
+    job.exec_id=exec_id
+    session.commit()
+    session.refresh(job)
+    return job
+   except HTTPException:
+      raise
+   except Exception as e:
+         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="try again")   
+   

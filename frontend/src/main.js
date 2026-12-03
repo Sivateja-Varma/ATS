@@ -10,6 +10,7 @@ const state = {
   user: cachedUser,
   page: 'overview', jobs: [], applications: [], myApplications: [], pipelineApplications: [], candidates: [], clients: [], recruiterAccounts: [],
   search: '', applicationSearch: '', applicationFilter: 'all', selectedJob: null, busy: false,
+  clientDashboard: null, activeClientId: null,
 };
 const app = document.querySelector('#app');
 
@@ -61,7 +62,10 @@ function empty(icon, title, copy) { return `<div class="empty-state"><span class
 function jobCard(job, recruiter = false) {
   const tags = Array.isArray(job.keywords) ? job.keywords.slice(0, 4) : [];
   const client = job.client?.client_name || state.clients.find((item) => Number(item.client_id) === Number(job.client_id))?.client_name;
-  return `<article class="job-card"><div class="job-card-top"><span class="company-logo">${initials(client || 'N')}</span><span class="status-pill ${esc(job.status || 'open')}">${esc(job.status || 'open')}</span></div><h3>${esc(job.role || 'Untitled role')}</h3><p class="job-company">${esc(client || 'No client assigned')} <span>·</span> ${job.client_id ? `Client #${job.client_id}` : 'Client partner'}</p><p class="job-description">${esc(job.description || 'A new opportunity is waiting for its next great hire.')}</p><div class="tag-row">${tags.map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div><div class="job-card-foot"><span class="job-id">JOB-${String(job.id || '—').padStart(4, '0')}</span>${recruiter ? `<span class="job-card-actions"><button class="text-btn" data-action="assign-client" data-id="${job.id}">${job.client_id ? 'Change client' : 'Add client'}</button><button class="text-btn" data-action="view-applicants" data-id="${job.id}">Applicants <span>→</span></button></span>` : `<button class="btn btn-small btn-primary" data-action="apply" data-id="${job.id}">Apply now <span>↗</span></button>`}</div></article>`;
+  const seekerAction = job.status === 'hold'
+    ? '<button class="btn btn-small btn-on-hold" type="button" disabled>On hold</button>'
+    : `<button class="btn btn-small btn-primary" data-action="apply" data-id="${job.id}">Apply now <span>↗</span></button>`;
+  return `<article class="job-card"><div class="job-card-top"><span class="company-logo">${initials(client || 'N')}</span><span class="status-pill ${esc(job.status || 'open')}">${esc(job.status || 'open')}</span></div><h3>${esc(job.role || 'Untitled role')}</h3><p class="job-company">${esc(client || 'No client assigned')} <span>·</span> ${job.client_id ? `Client #${job.client_id}` : 'Client partner'}</p><p class="job-description">${esc(job.description || 'A new opportunity is waiting for its next great hire.')}</p><div class="tag-row">${tags.map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div><div class="job-card-foot"><span class="job-id">JOB-${String(job.id || '—').padStart(4, '0')}</span>${recruiter ? `<span class="job-card-actions"><button class="text-btn" data-action="assign-client" data-id="${job.id}">${job.client_id ? 'Change client' : 'Add client'}</button><button class="text-btn" data-action="view-applicants" data-id="${job.id}">Applicants <span>→</span></button></span>` : seekerAction}</div></article>`;
 }
 function overviewPage() {
   const recruiter = ['recruiter', 'staffing'].includes(state.user.role);
@@ -81,7 +85,8 @@ function overviewPage() {
 }
 function jobsPage() {
   const recruiter = ['recruiter', 'staffing'].includes(state.user.role);
-  const filtered = state.jobs.filter((job) => `${job.role} ${job.description} ${(job.keywords || []).join(' ')}`.toLowerCase().includes(state.search.toLowerCase()));
+  const visibleJobs = recruiter ? state.jobs : state.jobs.filter((job) => job.status !== 'closed');
+  const filtered = visibleJobs.filter((job) => `${job.role} ${job.description} ${(job.keywords || []).join(' ')}`.toLowerCase().includes(state.search.toLowerCase()));
   return `${pageHead(recruiter ? 'YOUR JOB BOARD' : 'FIND YOUR FIT', recruiter ? 'Job postings' : 'Open opportunities', recruiter ? 'Every search starts with a role worth talking about.' : 'Explore roles built for people like you.', recruiter ? `<button class="btn btn-primary" data-action="new-job">＋ <span>Post a role</span></button>` : '')}
     <div class="search-toolbar"><label class="search-box"><span>⌕</span><input id="job-search" value="${esc(state.search)}" placeholder="Search roles, skills, or keywords"/><kbd>⌘ K</kbd></label><button class="filter-btn" data-action="refresh">↻ <span>Refresh</span></button></div>
     <div class="listing-meta"><span><b>${filtered.length}</b> roles ${recruiter ? 'in your workspace' : 'to explore'}</span><span>Sorted by ${recruiter ? 'recently added' : 'best fit'} <span class="sort-chevron">⌄</span></span></div>
@@ -140,7 +145,7 @@ function talentPage() {
   return `${pageHead('PEOPLE, NOT KEYWORDS', 'Find your next great hire', 'Search candidate profiles by the skills they bring.', '')}<div class="search-toolbar talent-search"><label class="search-box"><span>⌕</span><input id="talent-search" value="${esc(state.search)}" placeholder="Try “Python”, “product design”, or “SQL”"/><kbd>↵</kbd></label><button class="btn btn-primary" data-action="search-talent">Search talent <span>↗</span></button></div><div class="listing-meta"><span><b>${state.candidates.length}</b> candidate profiles</span><span>Matching your search</span></div>${state.candidates.length ? `<div class="candidate-grid">${state.candidates.map((person) => `<article class="candidate-card"><div class="candidate-top"><span class="avatar candidate-avatar">${initials(person.name)}</span><span class="match-chip">✦ Profile</span></div><h3>${esc(person.name)}</h3><p>${esc(person.email || 'Candidate')}</p><div class="tag-row">${(person.strengths || []).slice(0, 6).map((skill) => `<span class="tag">${esc(skill)}</span>`).join('') || '<span class="quiet-copy">Skills pending resume review</span>'}</div><div class="candidate-footer"><span class="job-id">CANDIDATE #${person.id}</span><button class="text-btn" data-action="recruit" data-id="${person.id}">Invite to a role <span>→</span></button></div></article>`).join('')}</div>` : empty('⌕', 'Find the right people', 'Search by a skill to see matching candidate profiles.')}`;
 }
 function clientsPage() {
-  return `${pageHead('PARTNERS IN THE WORK', 'Client partners', 'Strong partnerships make meaningful work possible.', `<button class="btn btn-primary" data-action="new-client">＋ <span>Add a client</span></button>`)}${state.clients.length ? `<div class="client-grid">${state.clients.map((client) => `<article class="client-card"><span class="company-logo client-logo">${initials(client.client_name)}</span><h3>${esc(client.client_name)}</h3><p>${esc(client.client_email)}</p><div class="client-address">${esc([client.client_address_1, client.client_address_2].filter(Boolean).join(', ') || 'Address not provided')}</div><span class="client-id">CLIENT-${String(client.client_id).padStart(4, '0')}</span><button class="text-btn" data-action="client-history" data-id="${client.client_id}">View hiring history <span>→</span></button></article>`).join('')}</div>` : empty('◎', 'Your client list is ready to grow', 'Add a partner to keep every relationship close at hand.')}`;
+  return `${pageHead('PARTNERS IN THE WORK', 'Client partners', 'Open a client dashboard to review jobs, executives, and assignments.', `<button class="btn btn-primary" data-action="new-client">＋ <span>Add a client</span></button>`)}${state.clients.length ? `<div class="client-grid">${state.clients.map((client) => `<article class="client-card"><span class="company-logo client-logo">${initials(client.client_name)}</span><h3>${esc(client.client_name)}</h3><p>${esc(client.client_email)}</p><div class="client-address">${esc([client.client_address_1, client.client_address_2].filter(Boolean).join(', ') || 'Address not provided')}</div><span class="client-id">CLIENT-${String(client.client_id).padStart(4, '0')}</span><button class="text-btn" data-action="client-history" data-id="${client.client_id}">Open client dashboard <span>→</span></button></article>`).join('')}</div>` : empty('◎', 'Your client list is ready to grow', 'Add a partner to keep every relationship close at hand.')}`;
 }
 function recruitersPage() {
   return `${pageHead('STAFFING WORKSPACE', 'Recruiter accounts', 'Create recruiter access for your hiring team.', `<button class="btn btn-primary" data-action="new-recruiter">＋ <span>Add recruiter</span></button>`)}<div class="application-intro"><span class="intro-icon">♙</span><div><b>Recruiter access is managed by staffing.</b><p>New recruiters can sign in after you create their account here.</p></div></div>${state.recruiterAccounts.length ? `<div class="recruiter-list">${state.recruiterAccounts.map((recruiter) => `<article class="recruiter-row"><span class="avatar candidate-avatar">${initials(recruiter.name)}</span><div class="recruiter-main"><b>${esc(recruiter.name)}</b><small>${esc(recruiter.email)}</small></div><span class="status-pill open">recruiter</span><span class="recruiter-id">ACCOUNT #${recruiter.id}</span></article>`).join('')}</div>` : empty('♙', 'No recruiter accounts yet', 'Add a recruiter to give your team access to jobs and applicants.')}`;
@@ -243,7 +248,16 @@ async function handleAction(action, id) {
     if (action === 'track') await trackProgress(id);
     if (action === 'search-talent') await searchTalent();
     if (action === 'recruit') showRecruitModal(id);
-    if (action === 'client-history') { const history = await api('recruiter', `/clientHistory?id=${id}`); showHistoryModal(history); }
+    if (action === 'client-history') { const detail = await api('recruiter', `/clientHistory?id=${id}`); showClientDashboard(detail); }
+    if (action === 'add-executive') showExecutiveModal(Number(id));
+    if (action === 'tag-exec-job') {
+      const execId = document.querySelector(`#exec-for-job-${id}`)?.value;
+      if (!execId) { notify('Choose an executive first.', 'error'); return; }
+      const result = await api('recruiter', `/tagExecJob?job_id=${id}&exec_id=${execId}`, { method: 'PUT' });
+      const detail = await api('recruiter', `/clientHistory?id=${result.client_id || state.activeClientId}`);
+      showClientDashboard(detail);
+      notify('Executive assigned to the job.');
+    }
     if (action === 'progress') { const progress = await api('recruiter', `/progress?app_id=${id}`); notify(typeof progress === 'string' ? progress : progress?.current_round || progress?.status || 'Application progress loaded.'); }
     if (action === 'withdraw') { await api('seeker', `/withdraw?app_id=${id}`, { method: 'PUT' }); await loadMyApplications(); render(); notify(`Application #${id} withdrawn.`); }
     if (action === 'delete-account') showDeleteModal();
@@ -421,11 +435,41 @@ function showRecruitModal(candidateId) {
   document.body.insertAdjacentHTML('beforeend', modal('recruit', 'Invite this candidate', `<form id="recruit-form" class="form-stack modal-form"><label class="field-label">Choose a role<select name="job" required>${state.jobs.filter((job) => job.status === 'open').map((job) => `<option value="${job.id}">${esc(job.role)} · Job #${job.id}</option>`).join('')}</select></label><p class="form-helper">This creates an application and adds the candidate to the role pipeline.</p></form>`, 'Send invitation'));
   document.querySelector('#recruit-form').addEventListener('submit', async (event) => { event.preventDefault(); const job = Number(new FormData(event.currentTarget).get('job')); try { const result = await api('recruiter', `/recruit?id=${candidateId}&job=${job}`, { method: 'POST' }); document.querySelector('.modal-backdrop').remove(); notify(`Candidate added to the pipeline · Application #${result.id}.`); } catch (error) { notify(error.message, 'error'); } });
 }
-function showHistoryModal(history) {
-  const postings = history?.job_postings || [];
-  const content = postings.length ? postings.map((job) => `<div class="history-row"><span class="company-logo">${initials(job.role)}</span><div><b>${esc(job.role)}</b><small>JOB-${String(job.id).padStart(4, '0')} · ${esc(job.status || 'open')}</small></div><span class="status-pill ${esc(job.status || 'open')}">${esc(job.status || 'open')}</span></div>`).join('') : '<div class="form-helper">No roles are linked to this partner yet.</div>';
-  document.body.insertAdjacentHTML('beforeend', `<div class="modal-backdrop" data-close="history"><section class="modal"><div class="modal-head"><div><div class="eyebrow">CLIENT PARTNER · ${String(history?.client_id || '').padStart(4, '0')}</div><h2>${esc(history?.client_name || 'Hiring history')}</h2><p class="modal-subtitle">${esc(history?.client_email || '')}</p></div><button class="icon-btn close-modal" data-close="history">×</button></div><div class="history-list">${content}</div></section></div>`);
+function showClientDashboard(history) {
+  document.querySelector('.modal-backdrop[data-close="history"]')?.remove();
+  state.clientDashboard = history;
+  state.activeClientId = history?.client_id;
+  const jobs = history?.job_postings || [];
+  const executives = history?.executives || [];
+  const jobRows = jobs.length ? jobs.map((job) => {
+    const assigned = executives.find((executive) => Number(executive.id) === Number(job.exec_id));
+    const options = executives.map((executive) => `<option value="${executive.id}" ${Number(executive.id) === Number(job.exec_id) ? 'selected' : ''}>${esc(executive.name)}</option>`).join('');
+    return `<article class="client-job-row"><div class="client-job-icon">▤</div><div class="client-job-title"><b>${esc(job.role)}</b><small>JOB-${String(job.id).padStart(4, '0')} · ${esc(assigned?.name || 'No executive assigned')}</small></div><span class="status-pill ${esc(job.status || 'open')}">${esc(job.status || 'open')}</span><div class="client-job-assign"><select id="exec-for-job-${job.id}" aria-label="Assign executive to ${esc(job.role)}"><option value="">${executives.length ? 'Assign executive' : 'Add an executive first'}</option>${options}</select><button type="button" class="text-btn" data-action="tag-exec-job" data-id="${job.id}" ${executives.length ? '' : 'disabled'}>Assign</button></div></article>`;
+  }).join('') : empty('▤', 'No jobs yet', 'New job postings linked to this client will appear here.');
+  const execRows = executives.length ? executives.map((executive) => {
+    const roles = jobs.filter((job) => Number(job.exec_id) === Number(executive.id)).map((job) => job.role);
+    return `<article class="client-exec-row"><span class="avatar candidate-avatar">${initials(executive.name)}</span><div class="client-exec-main"><b>${esc(executive.name)}</b><small>${esc(executive.email)} · ${esc(executive.phone)}</small></div><span class="client-exec-roles">${roles.length ? `${roles.length} ${roles.length === 1 ? 'job' : 'jobs'}` : 'No jobs assigned'}</span></article>`;
+  }).join('') : empty('♙', 'No executives yet', 'Add client executives and assign them to job postings.');
+  state.activeClientId = history?.client_id;
+  document.body.insertAdjacentHTML('beforeend', `<div class="modal-backdrop" data-close="history"><section class="modal client-dashboard-modal" role="dialog" aria-modal="true"><div class="modal-head"><div><div class="eyebrow">CLIENT DASHBOARD · CLIENT-${String(history?.client_id || '').padStart(4, '0')}</div><h2>${esc(history?.client_name || 'Client dashboard')}</h2><p class="modal-subtitle">${esc(history?.client_email || '')}${history?.client_address_1 ? ` · ${esc(history.client_address_1)}` : ''}</p></div><button class="icon-btn close-modal" type="button" data-close="history" aria-label="Close">×</button></div><div class="client-stat-grid"><div><strong>${history?.job_count ?? jobs.length}</strong><span>Jobs</span></div><div><strong>${history?.executive_count ?? executives.length}</strong><span>Executives</span></div></div><div class="client-dashboard-columns"><section class="client-dashboard-section"><div class="client-section-heading"><div><div class="eyebrow">ROLES FOR THIS CLIENT</div><h3>Jobs & ownership</h3></div></div><div class="client-job-list">${jobRows}</div></section><section class="client-dashboard-section"><div class="client-section-heading"><div><div class="eyebrow">CLIENT CONTACTS</div><h3>Executives</h3></div><button class="btn btn-small btn-primary" data-action="add-executive" data-id="${history?.client_id}">＋ Add executive</button></div><div class="client-exec-list">${execRows}</div></section></div></section></div>`);
   bindModalActions();
+}
+function showExecutiveModal(clientId) {
+  const jobs = state.clientDashboard?.job_postings || [];
+  const jobOptions = jobs.map((job) => `<option value="${job.id}">${esc(job.role)} · Job #${job.id}</option>`).join('');
+  document.body.insertAdjacentHTML('beforeend', modal('executive', 'Add a client executive', `<form id="executive-form" class="form-stack modal-form"><p class="form-helper">This executive will be connected to this client. You can assign a specific job now or do it later.</p><label class="field-label">Full name<input name="name" required placeholder="Executive name" /></label><label class="field-label">Email address<input name="email" required type="email" placeholder="name@client.com" /></label><label class="field-label">Phone number<input name="phone" required type="tel" maxlength="20" placeholder="Contact number" /></label>${jobOptions ? `<label class="field-label">Assign a job <small>Optional</small><select name="job_id"><option value="">No job assignment yet</option>${jobOptions}</select></label>` : ''}</form>`, 'Add executive'));
+  document.querySelector('#executive-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const jobId = values.get('job_id');
+    try {
+      await api('recruiter', '/createExec', { method: 'POST', body: { name: values.get('name'), email: values.get('email'), phone: values.get('phone'), client_id: clientId, job_id: jobId ? Number(jobId) : null } });
+      const detail = await api('recruiter', `/clientHistory?id=${clientId}`);
+      document.querySelector('.modal-backdrop[data-close="executive"]')?.remove();
+      showClientDashboard(detail);
+      notify('Executive added to this client.');
+    } catch (error) { notify(error.message, 'error'); }
+  });
 }
 function showDeleteModal() {
   document.body.insertAdjacentHTML('beforeend', modal('delete-profile', 'Close your Northstar account?', `<div class="confirm-copy">This will remove your sign-in and anonymize your seeker profile. You can’t reverse this step.</div><form id="delete-profile-form"></form>`, 'Yes, close my account'));
