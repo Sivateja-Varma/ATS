@@ -48,14 +48,16 @@ def userRegister(chap:FixedReq,session:SessionDep):
 
 @app.post("/login",summary='user login endpoint',description="a consolidated user login endpoint, which sits at the start of the workflow")
 def userLogin(chap:LoginModel,session:SessionDep):
+  try:
+    user=session.exec(select(User).where(User.email==chap.email)).first()
+    if not user or not verifyFunc(user.user_pass,chap.password):
+      raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="try again")
 
-  user=session.exec(select(User).where(User.email==chap.email)).first()
-  if not user or not verifyFunc(user.user_pass,chap.password):
-    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="try again")
-
-  token={"id":user.id,"role":user.role,'email':user.email,'name':user.name}
-  jwt=tokenizeFunc(token)
-  return {"token_type":"BEARER","token":jwt}
+    token={"id":user.id,"role":user.role,'email':user.email,'name':user.name}
+    jwt=tokenizeFunc(token)
+    return {"token_type":"BEARER","token":jwt}
+  except Exception as e:
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="try again")
 # make this more robust and less fault tolerant
 #add the update without ever creating seeker if seeker not found update here directlty
 @app.put('/updateUser',summary="update profile",description="account updation workflow starts from here",status_code=status.HTTP_202_ACCEPTED,response_model=UserPublic)

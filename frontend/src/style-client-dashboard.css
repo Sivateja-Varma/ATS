@@ -34,6 +34,39 @@
 .client-dashboard-modal .empty-state h3{font-size:11px;margin:8px 0 3px}
 .client-dashboard-modal .empty-state p{font-size:8px}
 
+.candidate-footer-stack{align-items:flex-end;gap:8px}
+.candidate-footer-stack>div{display:flex;align-items:center;gap:12px}
+.candidate-application-modal{width:min(760px,94vw);max-height:90vh;overflow-y:auto}
+.candidate-application-modal .modal-head{padding-bottom:15px;border-bottom:1px solid #eef0ea}
+.candidate-usage-summary{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px 16px;margin:16px 0;padding:14px 16px;background:#eff6ef;border:1px solid #dfece0;border-radius:8px}
+.candidate-usage-summary>div:first-child{display:flex;align-items:baseline;gap:8px}
+.candidate-usage-summary strong{font:700 24px var(--serif);color:#4e7a55}
+.candidate-usage-summary>div:first-child span{font-size:9px;color:#778778}
+.candidate-usage-meter{height:7px;overflow:hidden;border-radius:6px;background:#dce9dc}
+.candidate-usage-meter span{display:block;height:100%;border-radius:6px;background:#80a982;transition:width .2s ease}
+.candidate-usage-summary p{grid-column:1/-1;margin:0;font-size:9px;color:#66806a}
+.candidate-usage-summary.at-limit{background:#fff7e6;border-color:#f0e4c4}
+.candidate-usage-summary.at-limit strong,.candidate-usage-summary.at-limit p{color:#9b792f}
+.candidate-usage-summary.at-limit .candidate-usage-meter{background:#f2e9d1}
+.candidate-usage-summary.at-limit .candidate-usage-meter span{background:#d5b766}
+.candidate-usage-summary.over-limit{background:#fff0ee;border-color:#f1d8d4}
+.candidate-usage-summary.over-limit strong,.candidate-usage-summary.over-limit p{color:#ad5f57}
+.candidate-usage-summary.over-limit .candidate-usage-meter{background:#f4dedb}
+.candidate-usage-summary.over-limit .candidate-usage-meter span{background:#d58178}
+.candidate-profile-skills{margin:0 0 12px}
+.candidate-profile-resume{margin-bottom:15px}
+.candidate-application-history{padding:14px;border:1px solid #e8ebe4;border-radius:8px;background:#fff}
+.candidate-application-history .client-section-heading{margin-bottom:10px}
+.candidate-application-history .client-section-heading h3{font-size:13px}
+.candidate-application-list{display:grid;gap:7px}
+.candidate-application-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;background:#fbfcfa;border:1px solid #edf0e9;border-radius:6px}
+.candidate-application-row>div{display:grid;gap:4px;min-width:0}
+.candidate-application-row b{font-size:9px;color:#3f4940;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.candidate-application-row small{font-size:8px;color:#959c92}
+.candidate-application-list .empty-state{min-height:130px;padding:14px;background:#fbfcfa}
+.candidate-application-list .empty-state h3{font-size:11px;margin:8px 0 3px}
+.candidate-application-list .empty-state p{font-size:8px}
+
 @media(max-width:760px){
   .client-dashboard-modal{width:calc(100vw - 18px);max-height:94vh;padding:17px 14px}
   .client-dashboard-modal .modal-head h2{font-size:19px}
@@ -44,4 +77,10 @@
   .client-job-assign select{flex:1;min-width:0}
   .client-section-heading{align-items:flex-start}
   .client-section-heading .btn{padding:7px 8px;gap:5px;font-size:8px;white-space:nowrap}
+  .candidate-footer-stack{align-items:flex-start;flex-direction:column}
+  .candidate-footer-stack>div{gap:9px}
+  .candidate-application-modal{width:calc(100vw - 18px);max-height:94vh;padding:16px}
+  .candidate-usage-summary{grid-template-columns:1fr;gap:8px}
+  .candidate-usage-summary p{grid-column:1}
+  .candidate-application-history{padding:11px}
 }

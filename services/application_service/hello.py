@@ -256,6 +256,11 @@ def appMetrics(session:SessionDep,job_id:int,user:dict=Depends(RoleCheck(['seeke
     return count   
 
 
+# @app.get('/recruiterMetrics',summary="candiadte metrics",description="to get the total count of job applications that a seeker has applied, for internal usage")
+# def appMetrics(session:SessionDep,job_id:int,user:dict=Depends(RoleCheck(['seeker']))):
+#     count = session.exec(select(func.count(Application.id)).where(Application.job_id==job_id)).one()
+#     return count   
+
 # # 1. Convert all seeker strengths to lowercase sets
 # seeker_strengths = {s.lower() for s in seeker.get('strengths', [])}
 

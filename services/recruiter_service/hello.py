@@ -290,3 +290,13 @@ def tagExecJob(session:SessionDep,job_id:int,exec_id:int,user:dict=Depends(RoleC
    except Exception as e:
          raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="try again")   
    
+@app.get("/clientApplications",status_code=status.HTTP_200_OK,summary="endpoint to get the total applications of a candidate",description="for internal amd external questioning")
+async def clientApplications(request:Request,id:int,user:dict=Depends(RoleCheck(["recruiter","staffing"]))):
+   auth_token=request.headers.get("Authorization")
+   token={"Authorization":auth_token} if auth_token else {}
+   async with app.state.messageSesh.get("http://127.0.0.1:8002/applications",params={"cand_id":id},headers=token) as resp:
+      applications= await resp.json()
+
+      if resp.status!=200:
+         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail=applications.get('detail'))
+      return applications,len(applications)
