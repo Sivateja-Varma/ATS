@@ -121,19 +121,72 @@ body{font-size:15px}
 .utility-copy{font-size:12px;line-height:1.6}
 .toast-stack{right:24px;bottom:24px;gap:10px}
 .toast{max-width:min(480px,calc(100vw - 40px));padding:16px 20px;border-radius:10px;font-size:13px;line-height:1.5;box-shadow:0 12px 34px #1b322544}
+.listing-tools{display:flex;align-items:center;gap:15px}
+.view-toggle{display:inline-flex;align-items:center;gap:3px;padding:3px;background:#eef2ed;border:1px solid #e3e9e1;border-radius:8px}
+.view-toggle-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:72px;min-height:34px;padding:6px 9px;border:0;border-radius:6px;background:transparent;color:#6f7b6e;font-size:10px;font-weight:600}
+.view-toggle-button span{font-size:15px;line-height:1}
+.view-toggle-button:hover{background:#f8faf7;color:#45674f}
+.view-toggle-button.active{background:#fff;color:#3f684a;box-shadow:0 1px 3px #263d2515}
+
+.job-grid.view-list,.candidate-grid.view-list{grid-template-columns:1fr;gap:10px}
+.job-grid.view-list .job-card{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(170px,220px);align-items:center;gap:16px;min-height:unset;padding:17px 19px}
+.job-grid.view-list .job-card-top{grid-column:1;grid-row:1;flex-direction:column;justify-content:center;gap:9px}
+.job-grid.view-list .company-logo{width:42px;height:42px}
+.job-grid.view-list .job-card-body{grid-column:2;grid-row:1;display:grid;gap:4px;min-width:0}
+.job-grid.view-list .job-card-body h3{margin:0;font-size:16px}
+.job-grid.view-list .job-card-body .job-company{font-size:11px}
+.job-grid.view-list .job-card-body .job-description{margin:5px 0 2px;-webkit-line-clamp:1;font-size:11px}
+.job-grid.view-list .job-card-body .tag-row{margin-top:3px}
+.job-grid.view-list .job-card-foot,.job-grid.view-list .recruiter-job-card .job-card-foot{grid-column:3;grid-row:1;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:8px;margin:0;padding:0;border:0}
+.job-grid.view-list .job-card-foot>.job-id{align-self:flex-end}
+.job-grid.view-list .recruiter-job-card .job-card-actions{grid-template-columns:1fr;width:100%}
+.candidate-grid.view-list .candidate-card{display:grid;grid-template-columns:52px minmax(0,1fr) minmax(190px,230px);grid-template-areas:"top name footer" "top email footer" "top skills footer";align-items:center;gap:4px 16px;min-height:unset;padding:17px 19px}
+.candidate-grid.view-list .candidate-top{grid-area:top;flex-direction:column;justify-content:center;gap:7px}
+.candidate-grid.view-list .candidate-card h3{grid-area:name;margin:0;font-size:15px}
+.candidate-grid.view-list .candidate-card>p{grid-area:email;margin:0}
+.candidate-grid.view-list .candidate-card>.tag-row{grid-area:skills;margin-top:5px;min-height:0}
+.candidate-grid.view-list .candidate-footer{grid-area:footer;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:7px;margin:0;padding:0 0 0 16px;border:0;border-left:1px solid #edf0e9}
+.candidate-grid.view-list .candidate-footer>.job-id{align-self:flex-end}
+.candidate-grid.view-list .candidate-footer>div{display:grid;grid-template-columns:1fr;gap:4px}
+.candidate-grid.view-list .candidate-footer .text-btn{justify-content:center;width:100%}
 
 @media(max-width:1050px){
   .page-head h1{font-size:27px}
   .recruiter-job-card .job-card-actions{grid-template-columns:1fr}
+  .job-grid.view-list .job-card{grid-template-columns:44px minmax(0,1fr)}
+  .job-grid.view-list .job-card-top{grid-column:1;grid-row:1}
+  .job-grid.view-list .job-card-body{grid-column:2;grid-row:1}
+  .job-grid.view-list .job-card-foot,.job-grid.view-list .recruiter-job-card .job-card-foot{grid-column:2;grid-row:2;flex-direction:row;align-items:center;justify-content:space-between;margin-top:6px;padding-top:9px;border-top:1px solid #edf0e9}
+  .job-grid.view-list .job-card-foot>.job-id{align-self:center}
+  .job-grid.view-list .recruiter-job-card .job-card-actions{grid-template-columns:repeat(2,minmax(0,1fr));width:auto}
+  .candidate-grid.view-list .candidate-card{grid-template-columns:44px minmax(0,1fr) 190px}
   .auth-shell{grid-template-columns:minmax(330px,40%) 1fr}
   .auth-card{width:min(430px,100%);padding:32px}
 }
 @media(max-width:760px){
   .page-head h1{font-size:25px}
   .page-head p{font-size:12px}
+  .listing-meta{align-items:flex-start;flex-wrap:wrap;gap:9px}
+  .listing-tools{margin-left:auto}
   .job-card{padding:16px;min-height:225px}
   .recruiter-job-card .job-card-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
   .recruiter-job-card .job-card-actions .text-btn{font-size:10px}
+  .listing-tools{align-items:flex-end;flex-direction:column;gap:8px}
+  .view-toggle{align-self:flex-end}
+  .job-grid.view-list .job-card{grid-template-columns:38px minmax(0,1fr);gap:10px;padding:14px}
+  .job-grid.view-list .job-card-top{grid-column:1;grid-row:1}
+  .job-grid.view-list .job-card-body{grid-column:2;grid-row:1}
+  .job-grid.view-list .job-card-foot,.job-grid.view-list .recruiter-job-card .job-card-foot{grid-column:2;grid-row:2;flex-wrap:wrap;gap:7px}
+  .job-grid.view-list .recruiter-job-card .job-card-actions{grid-template-columns:repeat(2,minmax(0,1fr));flex:1}
+  .candidate-grid.view-list .candidate-card{grid-template-columns:38px minmax(0,1fr);grid-template-areas:"top name" "top email" "skills skills" "footer footer";gap:5px 11px;padding:14px}
+  .candidate-grid.view-list .candidate-top{grid-column:1;grid-row:1/3;align-items:flex-start}
+  .candidate-grid.view-list .candidate-card h3{grid-column:2;grid-row:1}
+  .candidate-grid.view-list .candidate-card>p{grid-column:2;grid-row:2}
+  .candidate-grid.view-list .candidate-card>.tag-row{grid-column:1/-1;grid-row:3}
+  .candidate-grid.view-list .candidate-footer{grid-column:1/-1;grid-row:4;flex-direction:row;align-items:center;border-left:0;border-top:1px solid #edf0e9;padding:9px 0 0;margin-top:5px}
+  .candidate-grid.view-list .candidate-footer>.job-id{align-self:center}
+  .candidate-grid.view-list .candidate-footer>div{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+  .candidate-grid.view-list .candidate-footer .text-btn{width:auto}
   .modal{padding:18px}
   .applicants-modal{width:calc(100vw - 18px);padding:16px}
   .applicant-summary{gap:6px;padding:8px}

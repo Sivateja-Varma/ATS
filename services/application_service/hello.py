@@ -145,7 +145,7 @@ async def createApplication(session:SessionDep,apply:ApplicationPublic,backgroun
     else:
       raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="job not found")
   except Exception as e:
-     raise HTTPException(status_code=status.HTTP_406_NOT_ACCEPTABLE,detail=str(e))  
+     raise HTTPException(status_code=status.HTTP_406_NOT_ACCEPTABLE,detail="you have already applied")  
 
 @app.put('/forward')
 async def moveForward(id:int,session:SessionDep,background:BackgroundTasks,update:str|None=None,user:dict=Depends(RoleCheck(["recruiter","staffing"]))):

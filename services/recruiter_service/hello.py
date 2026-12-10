@@ -1,4 +1,4 @@
-from fastapi import FastAPI,status,HTTPException,status,Depends,Request
+from fastapi import FastAPI,status,HTTPException,status,Depends,Request,Query
 from contextlib import asynccontextmanager
 import aiohttp
 from Shared.finalToken import RoleCheck
@@ -6,6 +6,8 @@ from fastapi.concurrency import run_in_threadpool
 from sqlmodel import select,null,cast,String
 from .models import JobPostPublic,JobPost,Keyword,JobStatus,ClientPublic,Client,ClientHistoryPublic,ClientJobPublic,ExecPublic,ExecReq,Exec
 from .db import SessionDep
+from sqlalchemy.dialects.postgresql import JSONB,array
+from typing import List
 
 @asynccontextmanager
 async def Lifespan(app:FastAPI): #this is a async function
@@ -21,10 +23,10 @@ async  def healthCheck():
   return {"service":"recruiter_service","status":"live"}
 
 @app.get('/postings',summary="get all the postings created",description="all postings created will be displayed")
-def allJobPost(session:SessionDep,keyword:str|None=None):
+def allJobPost(session:SessionDep,keywords:List[str]|None=Query(default=None)):
   #cast is used to cast or convert the keywords stored as json to string and contains work similar to like key word
-  if keyword:
-     postings=session.exec(select(JobPost).where(cast(JobPost.keywords,String).contains(keyword))).fetchall()
+  if keywords:
+     postings=session.exec(select(JobPost).where(cast(JobPost.keywords,JSONB).has_any(array(keywords)))).fetchall()
      return postings
      
   postings=session.exec(select(JobPost)).all()
@@ -66,7 +68,7 @@ async def jobMetrics(request:Request,id:int,session:SessionDep,recruiter:dict=De
 #build the cancelled workflow of the job and also the client soft offloading
 
 @app.get('/searchCandidate')
-async def searchCandidate(search:str,recruiter:dict=Depends(RoleCheck(['recruiter','staffing']))):
+async def searchCandidate(search:List[str]|None=Query(default=None),recruiter:dict=Depends(RoleCheck(['recruiter','staffing']))):
   async with app.state.messageSesh.get('http://127.0.0.1:8000/seekers',params={"search":search}) as resp:
     candidates = await resp.json()
     return candidates

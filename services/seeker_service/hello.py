@@ -1,4 +1,4 @@
-from fastapi import FastAPI,status,HTTPException,Form,UploadFile,File,Depends,BackgroundTasks,Request
+from fastapi import FastAPI,status,HTTPException,Form,UploadFile,File,Depends,BackgroundTasks,Request,Query
 from fastapi.staticfiles import StaticFiles
 from fastapi.concurrency import run_in_threadpool
 from contextlib import asynccontextmanager
@@ -19,6 +19,7 @@ from langchain_ollama import OllamaEmbeddings,ChatOllama
 from .models import Seeker,SeekerPublic,SeekerCreation,SeekerUpdate
 from .db import SessionDep,Session,engine
 from sqlmodel import select,String,cast
+from sqlalchemy.dialects.postgresql import JSONB,array
 import os
 from dotenv import load_dotenv
 load_dotenv()
@@ -47,9 +48,9 @@ async def healthCheck():
   return {"service":"seeker_service","status":"live"}
 
 @app.get('/seekers',summary='endpoint to get all registered seekers on the platform',description='all job seekers')
-def allSeekers(session:SessionDep,search:str|None=None):
+def allSeekers(session:SessionDep,search:List[str]|None=Query(default=None)):
   if search is not None:
-     seekers=session.exec(select(Seeker).where(cast(Seeker.strengths, String).contains(search))
+     seekers=session.exec(select(Seeker).where(cast(Seeker.strengths, JSONB).has_any(array(search)))
         ).fetchall()
      storage=[{"id":seeker.id,"name":seeker.name,"strengths":seeker.strengths,"resume_path":f"{os.getenv("LOCAL_PATH")}{seeker.resume_path}","user_id":seeker.user_id,"email":seeker.email,"resume_processing_status":seeker.resume_processing_status} for seeker in seekers]
      return storage  
@@ -193,8 +194,8 @@ def seekerUpdate(session:SessionDep,id:int,user:SeekerUpdate,man:dict=Depends(Ro
 #start top recommended jobs based on the strengths and the key word match of the score to the seekers!!! 
 #job search based on keywords
 @app.get('/jobSearchKey',status_code=status.HTTP_200_OK)
-async def jobSearch(session:SessionDep,keyword):
-  async with app.state.messageSesh.get('http://127.0.0.1:8001/postings',params={"keyword":keyword}) as resp:
+async def jobSearch(session:SessionDep,keywords:List[str]|None=Query(default=None)):
+  async with app.state.messageSesh.get('http://127.0.0.1:8001/postings',params={"keywords":keywords}) as resp:
     response=await resp.json()
   return response  
 
