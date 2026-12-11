@@ -117,13 +117,22 @@ async def createApplication(session:SessionDep,apply:ApplicationPublic,backgroun
       async with app.state.messageSesh.get('http://localhost:8000/authSeeker',params={"id":id}) as resp:
           seeker= await resp.json()
       async with app.state.messageSesh.get('http://localhost:8001/posting',params={"id":apply.job_id}) as resp:
-          job= await resp.json()    
+          job= await resp.json()   
+      # async with app.state.messageSesh.get("http://localhost:8001/getClient",params={"id":job.get('client_id')}) as resp:
+      #           client = await resp.json()
+      #           if resp.status!=200:
+      #               raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail=client.get('detail'))     
     else:   
       async with app.state.messageSesh.get('http://localhost:8000/seeker',params={"id":apply.cand_id}) as resp:
         seeker= await resp.json() 
+        if seeker.get('name')=="anonymous":
+            raise HTTPException(status_code=status.HTTP_405_METHOD_NOT_ALLOWED,detail="user has left our platform")
       async with app.state.messageSesh.get('http://localhost:8001/posting',params={"id":apply.job_id}) as resp:
         job= await resp.json() 
-
+      # async with app.state.messageSesh.get("http://localhost:8001/getClient",params={"id":job.get('client_id')}) as resp:
+      #     client = await resp.json()
+      #     if resp.status!=200:
+      #         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail=client.get('detail'))
     if job.get('status') not in ["hold","closed"]:
         score=0
         seeker_strengths = {s.lower() for s in seeker.get('strengths', [])}
@@ -140,7 +149,7 @@ async def createApplication(session:SessionDep,apply:ApplicationPublic,backgroun
             session.refresh(main_application)
             return main_application
         saved_application = await run_in_threadpool(save_to_db)
-        background.add_task(send_email,[seeker.get("email")],seeker.get("name"),job.get("role"),main_application.status.value) # input value is list
+        background.add_task(send_email,[seeker.get("email")],seeker.get("name"),job.get("role"),main_application.status.value,job.get("client")) # input value is list
         return saved_application  
     else:
       raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="job not found")
@@ -184,7 +193,7 @@ async def moveForward(id:int,session:SessionDep,background:BackgroundTasks,updat
       session.refresh(application)
       return application
     final_application=await run_in_threadpool(Sync) 
-    background.add_task(send_email,[candidate.get("email")],candidate.get("name"),job.get("role"),application.status)
+    background.add_task(send_email,[candidate.get("email")],candidate.get("name"),job.get("role"),application.status,job.get("client"))
     return final_application
   # except Exception as e:
   #    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="something went wrong")   
@@ -213,7 +222,7 @@ async def statusRejecter(session:SessionDep,app_id:int,background:BackgroundTask
       application.round_feedback[str(application.current_round)]=update   
     flag_modified(application,"round_feedback")  
     await run_in_threadpool(session.commit)
-    background.add_task(send_email,[candidate.get("email")],candidate.get("name"),job.get("role"),application.status)
+    background.add_task(send_email,[candidate.get("email")],candidate.get("name"),job.get("role"),application.status,job.get("client"))
     return f"{application.id} has been rejected" #also give in which round this profile has been rejected 
   #  except Exception as e:
   #      raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="try again")
@@ -234,7 +243,7 @@ async def statusWithdrawerSingle(session:SessionDep,id:int,background:Background
               candidate= await resp.json()
     application.status=Status.withdraw
     await run_in_threadpool(session.commit)
-    background.add_task(send_email,[candidate.get("email")],candidate.get("name"),job.get("role"),application.status)
+    background.add_task(send_email,[candidate.get("email")],candidate.get("name"),job.get("role"),application.status,job.get("client"))
     return "application withdrawn"
    except Exception as e:
        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail="try again.")

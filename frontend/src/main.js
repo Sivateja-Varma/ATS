@@ -88,17 +88,26 @@ function modal(id, title, body, submit = 'Save changes') {
   return `<div class="modal-backdrop" data-close="${id}"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="${id}-title"><div class="modal-head"><div><div class="eyebrow">NORTHSTAR ATS</div><h2 id="${id}-title">${title}</h2></div><button class="icon-btn close-modal" data-close="${id}">×</button></div>${body}<div class="modal-actions"><button class="btn btn-quiet close-modal" data-close="${id}">Cancel</button><button class="btn btn-primary" form="${id}-form">${submit}<span>↗</span></button></div></section></div>`;
 }
 function empty(icon, title, copy) { return `<div class="empty-state"><span class="empty-icon">${icon}</span><h3>${title}</h3><p>${copy}</p></div>`; }
+function jobClientName(job) {
+  if (typeof job?.client === 'string') return job.client;
+  return job?.client?.client_name || state.clients.find((item) => Number(item.client_id) === Number(job?.client_id))?.client_name || '';
+}
+function jobClientId(job) {
+  return job?.client_id ?? state.clients.find((item) => item.client_name === jobClientName(job))?.client_id;
+}
 function viewToggle(page) {
   const mode = state.viewModes[page] || 'grid';
   return `<div class="view-toggle" role="group" aria-label="Choose ${page === 'talent' ? 'candidate' : 'job'} layout"><button type="button" class="view-toggle-button ${mode === 'grid' ? 'active' : ''}" data-action="set-view" data-view-page="${page}" data-mode="grid" aria-pressed="${mode === 'grid'}"><span aria-hidden="true">▦</span> Grid</button><button type="button" class="view-toggle-button ${mode === 'list' ? 'active' : ''}" data-action="set-view" data-view-page="${page}" data-mode="list" aria-pressed="${mode === 'list'}"><span aria-hidden="true">☷</span> List</button></div>`;
 }
 function jobCard(job, recruiter = false) {
   const tags = Array.isArray(job.keywords) ? job.keywords.slice(0, 4) : [];
-  const client = job.client?.client_name || state.clients.find((item) => Number(item.client_id) === Number(job.client_id))?.client_name;
+  const client = jobClientName(job);
   const seekerAction = job.status === 'hold'
     ? '<button class="btn btn-small btn-on-hold" type="button" disabled>On hold</button>'
     : `<button class="btn btn-small btn-primary" data-action="apply" data-id="${job.id}">Apply now <span>↗</span></button>`;
-  return `<article class="job-card${recruiter ? ' recruiter-job-card' : ''}"><div class="job-card-top"><span class="company-logo">${initials(client || 'N')}</span><span class="status-pill ${esc(job.status || 'open')}">${esc(job.status || 'open')}</span></div><div class="job-card-body"><h3>${esc(job.role || 'Untitled role')}</h3><p class="job-company">${esc(client || 'No client assigned')} <span>·</span> ${job.client_id ? `Client #${job.client_id}` : 'Client partner'}</p><p class="job-description">${esc(job.description || 'A new opportunity is waiting for its next great hire.')}</p><div class="tag-row">${tags.map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div></div><div class="job-card-foot"><span class="job-id">JOB-${String(job.id || '—').padStart(4, '0')}</span>${recruiter ? `<span class="job-card-actions"><button class="text-btn" data-action="assign-client" data-id="${job.id}">${job.client_id ? 'Change client' : 'Add client'}</button><button class="text-btn" data-action="view-applicants" data-id="${job.id}">Applicants <span>→</span></button></span>` : seekerAction}</div></article>`;
+  const clientId = jobClientId(job);
+  const clientLabel = client ? `${esc(client)}${clientId ? ` <span>·</span> Client #${clientId}` : ''}` : 'No client assigned';
+  return `<article class="job-card${recruiter ? ' recruiter-job-card' : ''}"><div class="job-card-top"><span class="company-logo">${initials(client || 'N')}</span><span class="status-pill ${esc(job.status || 'open')}">${esc(job.status || 'open')}</span></div><div class="job-card-body"><h3>${esc(job.role || 'Untitled role')}</h3><p class="job-company">${clientLabel}</p><p class="job-description">${esc(job.description || 'A new opportunity is waiting for its next great hire.')}</p><div class="tag-row">${tags.map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}</div></div><div class="job-card-foot"><span class="job-id">JOB-${String(job.id || '—').padStart(4, '0')}</span>${recruiter ? `<span class="job-card-actions"><button class="text-btn" data-action="assign-client" data-id="${job.id}">${clientId ? 'Change client' : 'Add client'}</button><button class="text-btn" data-action="view-applicants" data-id="${job.id}">Applicants <span>→</span></button></span>` : seekerAction}</div></article>`;
 }
 function overviewPage() {
   const recruiter = ['recruiter', 'staffing'].includes(state.user.role);
@@ -155,7 +164,7 @@ function applicationsPage() {
   return `${pageHead('YOUR JOURNEY', 'My applications', 'Your application history, synced from your Northstar account.', `<button class="btn btn-secondary" data-action="refresh">↻ <span>Refresh</span></button>`)}<div class="application-intro"><span class="intro-icon">✦</span><div><b>Every opportunity, all in one place.</b><p>Application status and interview feedback are loaded from your seeker account.</p></div></div>${applications.length ? `<div class="application-list">${applications.map((item) => {
     const job = state.jobs.find((posting) => Number(posting.id) === Number(item.job_id));
     const role = job?.role || `Job #${item.job_id}`;
-    const client = job?.client?.client_name || state.clients.find((entry) => Number(entry.client_id) === Number(job?.client_id))?.client_name || 'Northstar opportunity';
+    const client = jobClientName(job) || 'Northstar opportunity';
     const rounds = job?.rounds || [];
     let progress = item.status === 'submitted' ? 'Submitted, awaiting review' : item.status;
     if (item.status === 'reviewed') progress = item.current_round != null && rounds[item.current_round] ? `In progress · ${rounds[item.current_round]}` : 'In progress';
@@ -351,7 +360,8 @@ function showJobModal(clientId = null) {
 }
 function showAssignClientModal(jobId) {
   const job = state.jobs.find((item) => Number(item.id) === Number(jobId));
-  const clientOptions = state.clients.map((client) => `<option value="${client.client_id}" ${Number(client.client_id) === Number(job?.client_id) ? 'selected' : ''}>${esc(client.client_name)} · #${client.client_id}</option>`).join('');
+  const currentClientId = jobClientId(job);
+  const clientOptions = state.clients.map((client) => `<option value="${client.client_id}" ${Number(client.client_id) === Number(currentClientId) ? 'selected' : ''}>${esc(client.client_name)} · #${client.client_id}</option>`).join('');
   document.body.insertAdjacentHTML('beforeend', modal('assign-client', 'Link a client partner', `<form id="assign-client-form" class="form-stack modal-form"><p class="form-helper">${esc(job?.role || `Job #${jobId}`)} can be linked to a client now. You can also use a client ID if the partner isn’t in this list.</p>${clientOptions ? `<label class="field-label">Select a client<select name="client_id"><option value="">Choose a client</option>${clientOptions}</select></label>` : ''}<label class="field-label">Client ID<input name="client_id_custom" type="number" min="1" placeholder="Existing client ID" ${clientOptions ? '' : 'required'} /></label></form>`, 'Link client'));
   document.querySelector('#assign-client-form').addEventListener('submit', async (event) => {
     event.preventDefault();

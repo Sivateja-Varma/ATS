@@ -24,20 +24,32 @@ async  def healthCheck():
 
 @app.get('/postings',summary="get all the postings created",description="all postings created will be displayed")
 def allJobPost(session:SessionDep,keywords:List[str]|None=Query(default=None)):
+  final=[]
   #cast is used to cast or convert the keywords stored as json to string and contains work similar to like key word
   if keywords:
      postings=session.exec(select(JobPost).where(cast(JobPost.keywords,JSONB).has_any(array(keywords)))).fetchall()
-     return postings
+     for posting in postings:
+          final.append({"id":posting.id,"status":posting.status,"role":posting.role,"rounds":posting.rounds,"description":posting.description,"client":posting.client.client_name,"keywords":posting.keywords})
+     return final
+     
      
   postings=session.exec(select(JobPost)).all()
-  return postings
+  #add the client name to this endpoint
+#   for posting in postings:
+#      session.get(Client,posting.)
+  for posting in postings:
+     final.append({"id":posting.id,"status":posting.status,"role":posting.role,"rounds":posting.rounds,"description":posting.description,"client":posting.client.client_name,"keywords":posting.keywords})
+     
+     
+  return final
 
 @app.get('/posting',summary="get one specific posting created",description="posting queried based on id")
 def oneJobPost(session:SessionDep,id:int):
   posting=session.get(JobPost,id) #does not raise an error if not found
   if posting is None:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="posting not available")
-  return posting
+  if posting:
+     return {"id":posting.id,"status":posting.status,"role":posting.role,"rounds":posting.rounds,"description":posting.description,"client":posting.client.client_name,"keywords":posting.keywords}
 
 @app.post("/createPosting")
 def createPosting(job:JobPostPublic,session:SessionDep,recruiter:dict=Depends(RoleCheck(['recruiter','staffing']))):
@@ -80,6 +92,8 @@ async def recruitCandidate(request:Request,id:int,job:int,recruiter:dict=Depends
   internal_headers={"Authorization":auth_token} if auth_token else {}
   async with app.state.messageSesh.post('http://127.0.0.1:8002/createApplication',json={"job_id":job,"cand_id":id},headers=internal_headers) as resp:
     candidate=await resp.json()
+    if resp.status!=201:
+       raise HTTPException(status_code=status.HTTP_405_METHOD_NOT_ALLOWED,detail="cannot apply for students who left our platform")
     return candidate
 
 @app.put('/statusOpener')
@@ -198,6 +212,12 @@ async def addClient(session:SessionDep,patner:ClientPublic,user:dict=Depends(Rol
    session.commit()
    session.refresh(new)
    return new
+# @app.get("/getClient",status_code=status.HTTP_200_OK)
+# def getClient(session:SessionDep,id:int):
+#    client=session.get(Client,id)
+#    if not client:
+#       raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="not available")
+#    return client 
 
 @app.get("/clients")
 async def allClients(session:SessionDep,user:dict=Depends(RoleCheck(['staffing','recruiter']))):
