@@ -18,11 +18,13 @@ from langchain_community.vectorstores import FAISS
 from langchain_ollama import OllamaEmbeddings,ChatOllama
 from .models import Seeker,SeekerPublic,SeekerCreation,SeekerUpdate
 from .db import SessionDep,Session,engine
+from Shared.service_urls import AUTH_SERVICE_URL, APPLICATION_SERVICE_URL, RECRUITER_SERVICE_URL, SEEKER_SERVICE_URL
 from sqlmodel import select,String,cast
 from sqlalchemy.dialects.postgresql import JSONB,array
 import os
 from dotenv import load_dotenv
 load_dotenv()
+LOCAL_PATH = os.getenv("LOCAL_PATH", f"{SEEKER_SERVICE_URL}/")
 os.makedirs("Resumes",exist_ok=True)
 
 class ExtractedSkills(BaseModel):
@@ -52,10 +54,10 @@ def allSeekers(session:SessionDep,search:List[str]|None=Query(default=None)):
   if search is not None:
      seekers=session.exec(select(Seeker).where(cast(Seeker.strengths, JSONB).has_any(array(search)))
         ).fetchall()
-     storage=[{"id":seeker.id,"name":seeker.name,"strengths":seeker.strengths,"resume_path":f"{os.getenv("LOCAL_PATH")}{seeker.resume_path}","user_id":seeker.user_id,"email":seeker.email,"resume_processing_status":seeker.resume_processing_status} for seeker in seekers]
+     storage=[{"id":seeker.id,"name":seeker.name,"strengths":seeker.strengths,"resume_path":f"{LOCAL_PATH}{seeker.resume_path}","user_id":seeker.user_id,"email":seeker.email,"resume_processing_status":seeker.resume_processing_status} for seeker in seekers]
      return storage  
   seekers=session.exec(select(Seeker)).all()
-  storage=[{"id":seeker.id,"name":seeker.name,"strengths":seeker.strengths,"resume_path":f"{os.getenv("LOCAL_PATH")}{seeker.resume_path}","user_id":seeker.user_id,"email":seeker.email,"resume_processing_status":seeker.resume_processing_status} for seeker in seekers]
+  storage=[{"id":seeker.id,"name":seeker.name,"strengths":seeker.strengths,"resume_path":f"{LOCAL_PATH}{seeker.resume_path}","user_id":seeker.user_id,"email":seeker.email,"resume_processing_status":seeker.resume_processing_status} for seeker in seekers]
   return storage
 
 @app.get('/seeker',summary='endpoint to get one specific registered seeker on the platform',description='specific registered seeker based on id',status_code=status.HTTP_200_OK)
@@ -63,7 +65,7 @@ def oneSeeker(session:SessionDep,id:int):
   seeker=session.get(Seeker,id)  #does not raise an error if not found
   if seeker is None:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="user not found")
-  full_resume_path = f"{os.getenv('LOCAL_PATH')}{seeker.resume_path}" if seeker.resume_path else None
+  full_resume_path = f"{LOCAL_PATH}{seeker.resume_path}" if seeker.resume_path else None
   return {"id":seeker.id,"name":seeker.name,"strengths":seeker.strengths,"resume_path":F"{full_resume_path}","email":seeker.email,"resume_processing_status":seeker.resume_processing_status}
 # used by auth to get the seeker id 
 @app.get('/authSeeker',summary='endpoint to get one specific registered seeker on the platform',description='specific registered seeker based on id')
@@ -72,7 +74,7 @@ def authSeeker(session:SessionDep,id:int):
   seeker=session.exec(select(Seeker).where(Seeker.user_id == id)).first()  #does not raise an error if not found
   if seeker is None:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="user not found")
-  return {"id":seeker.id,"name":seeker.name,"strengths":seeker.strengths,"resume_path":f"{os.getenv("LOCAL_PATH")}{seeker.resume_path}","email":seeker.email}
+  return {"id":seeker.id,"name":seeker.name,"strengths":seeker.strengths,"resume_path":f"{LOCAL_PATH}{seeker.resume_path}","email":seeker.email}
 
 def workPipeline(path,id):
   try:
@@ -83,13 +85,13 @@ def workPipeline(path,id):
     embedding=OllamaEmbeddings(model='mxbai-embed-large:latest')
 
     db=FAISS.from_documents(splits,embedding)
-    print('i am here')
+    # print('i am here')
     ret=db.as_retriever(k=10)
     template=ChatPromptTemplate.from_messages(
     [('system','do not hallucinate and only use the {context} as ur sole knowledge base and the main task is to parse the given documents and extract technical keywords from the resume docs example list ["java","python","javascript"], even if u find anything remotely similar to these words for example reactjs is react and react is reactjs capital or small letter doesnt matter but the final words parsed should all be small and also look for sections like "Technical Skills" or "Tech Stack" which already has all the skills listed'),
     ("user","{input}")]
     )
-    print('i am here2')
+    # print('i am here2')
     chain = (
             {"context": ret | format_docs, "input": RunnablePassthrough()}
             | template
@@ -195,7 +197,7 @@ def seekerUpdate(session:SessionDep,id:int,user:SeekerUpdate,man:dict=Depends(Ro
 #job search based on keywords
 @app.get('/jobSearchKey',status_code=status.HTTP_200_OK)
 async def jobSearch(session:SessionDep,keywords:List[str]|None=Query(default=None)):
-  async with app.state.messageSesh.get('http://127.0.0.1:8001/postings',params={"keywords":keywords}) as resp:
+  async with app.state.messageSesh.get(f'{RECRUITER_SERVICE_URL}/postings',params={"keywords":keywords}) as resp:
     response=await resp.json()
   return response  
 
@@ -214,12 +216,12 @@ async def deleteSeeker(request:Request,session:SessionDep,user:dict=Depends(Role
   chap=session.exec(select(Seeker).where(Seeker.user_id==user.get('id'))).first()
   if chap is None:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="user not found")
-  async with app.state.messageSesh.get('http://127.0.0.1:8002/checkBulk',params={"cand_id":chap.id},headers=internal_headers) as resp:
+  async with app.state.messageSesh.get(f'{APPLICATION_SERVICE_URL}/checkBulk',params={"cand_id":chap.id},headers=internal_headers) as resp:
     application=await resp.json()
   if application:
     raise HTTPException(status_code=status.HTTP_406_NOT_ACCEPTABLE,detail="cannot delete profile when a application is active") 
   else:
-     async with app.state.messageSesh.delete('http://127.0.0.1:8003/deleteUser',params={'id':chap.user_id},headers=internal_headers) as resp:
+     async with app.state.messageSesh.delete(f'{AUTH_SERVICE_URL}/deleteUser',params={'id':chap.user_id},headers=internal_headers) as resp:
                if resp.status != 200:
                  raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,detail="operation failed")
                done =await resp.json()
@@ -227,7 +229,7 @@ async def deleteSeeker(request:Request,session:SessionDep,user:dict=Depends(Role
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Auth deletion returned false")             
    
   if done:
-    async with app.state.messageSesh.put('http://127.0.0.1:8002/statusWithdrawerBulk',params={"cand_id":chap.id},headers=internal_headers) as resp:
+    async with app.state.messageSesh.put(f'{APPLICATION_SERVICE_URL}/statusWithdrawerBulk',params={"cand_id":chap.id},headers=internal_headers) as resp:
           green=await resp.json()
 
     if not green:
@@ -254,11 +256,11 @@ async def appWithdraw(request:Request,session:SessionDep,app_id:int,user:dict=De
   seeker=session.exec(select(Seeker).where(Seeker.user_id==user.get('id'))).first()
   if not seeker:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="seeker profile not found,first create a seeker profile with your resume to access this service")
-  async with app.state.messageSesh.get('http://127.0.0.1:8002/application',params={"id":app_id}) as resp:
+  async with app.state.messageSesh.get(f'{APPLICATION_SERVICE_URL}/application',params={"id":app_id}) as resp:
     body=await resp.json()
   if body.get('cand_id') != seeker.id:
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,detail="you are only allowed to with draw your application, not your peers.")
-  async with app.state.messageSesh.put("http://127.0.0.1:8002/statusWithdrawerSingle",params={"id":app_id},headers=internal_headers) as resp:
+  async with app.state.messageSesh.put(f"{APPLICATION_SERVICE_URL}/statusWithdrawerSingle",params={"id":app_id},headers=internal_headers) as resp:
     response_data = await resp.json()
         
     if resp.status != 200:
@@ -277,7 +279,7 @@ async def appWithdraw(request:Request,session:SessionDep,app_id:int,user:dict=De
 async def seekerComp(request:Request,job_id:int,user:dict=Depends(RoleCheck(['seeker']))):
   auth_token=request.headers.get("Authorization")
   internal_headers={"Authorization":auth_token} if auth_token else {}
-  async with app.state.messageSesh.get("http://127.0.0.1:8002/metrics",params={"job_id":job_id},headers=internal_headers) as resp:
+  async with app.state.messageSesh.get(f"{APPLICATION_SERVICE_URL}/metrics",params={"job_id":job_id},headers=internal_headers) as resp:
     num = await resp.json()
 
   return f"Number of applicants {num}"  
@@ -289,7 +291,7 @@ async def appProgress(session:SessionDep,application_id:int,user:dict=Depends(Ro
   person=session.exec(select(Seeker).where(Seeker.user_id==user.get('id'))).first()
   if person is None:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="user not found, if you don't have a profile with us yet,please create to start using this feature.")
-  async with app.state.messageSesh.get('http://127.0.0.1:8002/application',params={"id":application_id}) as resp:
+  async with app.state.messageSesh.get(f'{APPLICATION_SERVICE_URL}/application',params={"id":application_id}) as resp:
      body = await resp.json()
   if body.get('cand_id') != person.id:
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,detail="you are only allowed to view your applications.")
@@ -300,7 +302,7 @@ async def appProgress(session:SessionDep,application_id:int,user:dict=Depends(Ro
   if body.get("status") == "withdraw":
     return "you withdrew your application"
   
-  async with app.state.messageSesh.get('http://127.0.0.1:8001/posting',params={"id":body.get('job_id')}) as resp:
+  async with app.state.messageSesh.get(f'{RECRUITER_SERVICE_URL}/posting',params={"id":body.get('job_id')}) as resp:
     job = await resp.json()
   rounds=job.get('rounds')
   curr=body.get('current_round')
@@ -321,7 +323,7 @@ async def myApplications(request:Request,session:SessionDep,user:dict=Depends(Ro
    green = await run_in_threadpool(session.exec,query)
    if green:
       person=green.first()
-      async with app.state.messageSesh.get("http://127.0.0.1:8002/applications",params={"cand_id":person.id},headers=internal_headers) as resp:
+      async with app.state.messageSesh.get(f"{APPLICATION_SERVICE_URL}/applications",params={"cand_id":person.id},headers=internal_headers) as resp:
             apps= await resp.json()
             if resp.status!=200:
                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="no applications were found")

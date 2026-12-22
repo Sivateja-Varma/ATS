@@ -1,0 +1,4 @@
+/api/auth/*         https://auth-vrjb.onrender.com/:splat         200
+/api/seeker/*       https://seeker-ys3w.onrender.com/:splat       200
+/api/recruiter/*    https://recruiter-pddl.onrender.com/:splat    200
+/api/applications/* https://application-393v.onrender.com/:splat 200

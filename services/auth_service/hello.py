@@ -8,6 +8,7 @@ from sqlmodel import SQLModel,select
 from Shared.finalToken import RoleCheck
 from .helper import hashingFunc,verifyFunc,tokenizeFunc
 import aiohttp
+from Shared.service_urls import SEEKER_SERVICE_URL
 
 
 @asynccontextmanager
@@ -75,12 +76,12 @@ async def updateUser(request:Request,session:SessionDep,new:UserUpdate,user:dict
   await run_in_threadpool(Save) 
   if user.get('role') not in ["recruiter","staffing"]: 
 
-    async with app.state.messageSesh.get("http://127.0.0.1:8000/authSeeker",params={"id":person.id}) as resp:
+    async with app.state.messageSesh.get(f"{SEEKER_SERVICE_URL}/authSeeker",params={"id":person.id}) as resp:
       
       if resp.status==200:
         fact = await resp.json()
         body={"name":new.name,"email":new.email}  
-        async with app.state.messageSesh.put("http://127.0.0.1:8000/seekerUpdate",params={"id":fact.get('id')},json=body,headers=internal_headers) as resp:
+        async with app.state.messageSesh.put(f"{SEEKER_SERVICE_URL}/seekerUpdate",params={"id":fact.get('id')},json=body,headers=internal_headers) as resp:
 
           final = await resp.json()  
           if resp.status != 200 :

@@ -10,6 +10,7 @@ from .models import Application,ApplicationPublic,Status
 from fastapi.concurrency import run_in_threadpool
 from .db import SessionDep
 from Shared.finalToken import RoleCheck
+from Shared.service_urls import RECRUITER_SERVICE_URL, SEEKER_SERVICE_URL
 
 @asynccontextmanager
 async def Lifespan(app:FastAPI): #this is a async function
@@ -33,7 +34,7 @@ async def allApplications(session:SessionDep,job_id:int|None=None,cand_id:int|No
        entry=specific_db.fetchall()
        resumes=[]
        for i in entry:
-        async with app.state.messageSesh.get('http://127.0.0.1:8000/seeker',params={"id":i.cand_id}) as resp:
+        async with app.state.messageSesh.get(f'{SEEKER_SERVICE_URL}/seeker',params={"id":i.cand_id}) as resp:
           cand = await resp.json()
           raw_path=cand.get('resume_path')
           if raw_path is None or str(raw_path).endswith('/None') or raw_path == 'None':
@@ -48,7 +49,7 @@ async def allApplications(session:SessionDep,job_id:int|None=None,cand_id:int|No
           specific=specific_db.fetchall()
           resumes=[]
           for i in specific:
-            async with app.state.messageSesh.get('http://127.0.0.1:8000/seeker',params={"id":i.cand_id}) as resp:
+            async with app.state.messageSesh.get(f'{SEEKER_SERVICE_URL}/seeker',params={"id":i.cand_id}) as resp:
                cand = await resp.json()
                raw_path=cand.get('resume_path')
                if raw_path is None or str(raw_path).endswith('/None') or raw_path == 'None':
@@ -62,7 +63,7 @@ async def allApplications(session:SessionDep,job_id:int|None=None,cand_id:int|No
     apps=apps_db.all()
     resumes=[]
     for i in apps:
-      async with app.state.messageSesh.get('http://127.0.0.1:8000/seeker',params={"id":i.cand_id}) as resp:
+      async with app.state.messageSesh.get(f'{SEEKER_SERVICE_URL}/seeker',params={"id":i.cand_id}) as resp:
           cand = await resp.json()
           raw_path=cand.get('resume_path')
           if raw_path is None or str(raw_path).endswith('/None') or raw_path == 'None':
@@ -82,7 +83,7 @@ async def oneApplication(session:SessionDep,id:int):
   application = await run_in_threadpool(session.get,Application,id)
   if application is None:
       raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="application not present")
-  async with app.state.messageSesh.get('http://127.0.0.1:8000/seeker',params={"id":application.cand_id}) as resp:
+  async with app.state.messageSesh.get(f'{SEEKER_SERVICE_URL}/seeker',params={"id":application.cand_id}) as resp:
      body=await resp.json()
      raw_path=body.get('resume_path')
      if raw_path is None or str(raw_path).endswith('/None') or raw_path == 'None':
@@ -114,20 +115,20 @@ async def createApplication(session:SessionDep,apply:ApplicationPublic,backgroun
   try:
     if check.get('role') == 'seeker':
       id=check.get('id')
-      async with app.state.messageSesh.get('http://localhost:8000/authSeeker',params={"id":id}) as resp:
+      async with app.state.messageSesh.get(f'{SEEKER_SERVICE_URL}/authSeeker',params={"id":id}) as resp:
           seeker= await resp.json()
-      async with app.state.messageSesh.get('http://localhost:8001/posting',params={"id":apply.job_id}) as resp:
+      async with app.state.messageSesh.get(f'{RECRUITER_SERVICE_URL}/posting',params={"id":apply.job_id}) as resp:
           job= await resp.json()   
       # async with app.state.messageSesh.get("http://localhost:8001/getClient",params={"id":job.get('client_id')}) as resp:
       #           client = await resp.json()
       #           if resp.status!=200:
       #               raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail=client.get('detail'))     
     else:   
-      async with app.state.messageSesh.get('http://localhost:8000/seeker',params={"id":apply.cand_id}) as resp:
+      async with app.state.messageSesh.get(f'{SEEKER_SERVICE_URL}/seeker',params={"id":apply.cand_id}) as resp:
         seeker= await resp.json() 
         if seeker.get('name')=="anonymous":
             raise HTTPException(status_code=status.HTTP_405_METHOD_NOT_ALLOWED,detail="user has left our platform")
-      async with app.state.messageSesh.get('http://localhost:8001/posting',params={"id":apply.job_id}) as resp:
+      async with app.state.messageSesh.get(f'{RECRUITER_SERVICE_URL}/posting',params={"id":apply.job_id}) as resp:
         job= await resp.json() 
       # async with app.state.messageSesh.get("http://localhost:8001/getClient",params={"id":job.get('client_id')}) as resp:
       #     client = await resp.json()
@@ -162,9 +163,9 @@ async def moveForward(id:int,session:SessionDep,background:BackgroundTasks,updat
     application=session.get(Application,id)
     if application is None:
       raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Application not found")
-    async with app.state.messageSesh.get('http://127.0.0.1:8001/posting',params={"id":application.job_id}) as resp:
+    async with app.state.messageSesh.get(f'{RECRUITER_SERVICE_URL}/posting',params={"id":application.job_id}) as resp:
       job=await resp.json()
-    async with app.state.messageSesh.get("http://127.0.0.1:8000/seeker",params={"id":application.cand_id}) as resp:
+    async with app.state.messageSesh.get(f"{SEEKER_SERVICE_URL}/seeker",params={"id":application.cand_id}) as resp:
         candidate= await resp.json()  
 
     # add or throw some kind of error when trying to forward rejected or with drawn applications  
@@ -207,9 +208,9 @@ async def statusRejecter(session:SessionDep,app_id:int,background:BackgroundTask
     application=session.get(Application,app_id)
     if application is None:
           raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="Application not Found")
-    async with app.state.messageSesh.get('http://127.0.0.1:8001/posting',params={"id":application.job_id}) as resp:
+    async with app.state.messageSesh.get(f'{RECRUITER_SERVICE_URL}/posting',params={"id":application.job_id}) as resp:
           job=await resp.json()
-    async with app.state.messageSesh.get("http://127.0.0.1:8000/seeker",params={"id":application.cand_id}) as resp:
+    async with app.state.messageSesh.get(f"{SEEKER_SERVICE_URL}/seeker",params={"id":application.cand_id}) as resp:
             candidate= await resp.json()
     application.status=Status.rejected
     if application.round_feedback is None:
@@ -237,9 +238,9 @@ async def statusWithdrawerSingle(session:SessionDep,id:int,background:Background
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="application not found")
     if application.status in [Status.selected,Status.rejected,Status.reviewed]:
         raise HTTPException(status_code=status.HTTP_405_METHOD_NOT_ALLOWED,detail="application is in the process it cannot be with drawn now")
-    async with app.state.messageSesh.get('http://127.0.0.1:8001/posting',params={"id":application.job_id}) as resp:
+    async with app.state.messageSesh.get(f'{RECRUITER_SERVICE_URL}/posting',params={"id":application.job_id}) as resp:
               job=await resp.json()
-    async with app.state.messageSesh.get("http://127.0.0.1:8000/seeker",params={"id":application.cand_id}) as resp:
+    async with app.state.messageSesh.get(f"{SEEKER_SERVICE_URL}/seeker",params={"id":application.cand_id}) as resp:
               candidate= await resp.json()
     application.status=Status.withdraw
     await run_in_threadpool(session.commit)

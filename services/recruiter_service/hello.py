@@ -6,6 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlmodel import select,null,cast,String
 from .models import JobPostPublic,JobPost,Keyword,JobStatus,ClientPublic,Client,ClientHistoryPublic,ClientJobPublic,ExecPublic,ExecReq,Exec
 from .db import SessionDep
+from Shared.service_urls import APPLICATION_SERVICE_URL, SEEKER_SERVICE_URL
 from sqlalchemy.dialects.postgresql import JSONB,array
 from typing import List
 
@@ -68,7 +69,7 @@ def createPosting(job:JobPostPublic,session:SessionDep,recruiter:dict=Depends(Ro
 async def jobMetrics(request:Request,id:int,session:SessionDep,recruiter:dict=Depends(RoleCheck(['recruiter','staffing']))):
   auth_token=request.headers.get("Authorization")
   internal_headers={"Authorization":auth_token} if auth_token else {}
-  async with app.state.messageSesh.get('http://127.0.0.1:8002/applications',params={'job_id':id},headers=internal_headers) as resp:
+  async with app.state.messageSesh.get(f'{APPLICATION_SERVICE_URL}/applications',params={'job_id':id},headers=internal_headers) as resp:
     collection=await resp.json()
     return collection  
 
@@ -81,7 +82,7 @@ async def jobMetrics(request:Request,id:int,session:SessionDep,recruiter:dict=De
 
 @app.get('/searchCandidate')
 async def searchCandidate(search:List[str]|None=Query(default=None),recruiter:dict=Depends(RoleCheck(['recruiter','staffing']))):
-  async with app.state.messageSesh.get('http://127.0.0.1:8000/seekers',params={"search":search}) as resp:
+  async with app.state.messageSesh.get(f'{SEEKER_SERVICE_URL}/seekers',params={"search":search}) as resp:
     candidates = await resp.json()
     return candidates
 
@@ -90,7 +91,7 @@ async def searchCandidate(search:List[str]|None=Query(default=None),recruiter:di
 async def recruitCandidate(request:Request,id:int,job:int,recruiter:dict=Depends(RoleCheck(['recruiter','staffing']))):
   auth_token=request.headers.get("Authorization")
   internal_headers={"Authorization":auth_token} if auth_token else {}
-  async with app.state.messageSesh.post('http://127.0.0.1:8002/createApplication',json={"job_id":job,"cand_id":id},headers=internal_headers) as resp:
+  async with app.state.messageSesh.post(f'{APPLICATION_SERVICE_URL}/createApplication',json={"job_id":job,"cand_id":id},headers=internal_headers) as resp:
     candidate=await resp.json()
     if resp.status!=201:
        raise HTTPException(status_code=status.HTTP_405_METHOD_NOT_ALLOWED,detail="cannot apply for students who left our platform")
@@ -140,7 +141,7 @@ def statusHold(id:int,session:SessionDep,recruiter:dict=Depends(RoleCheck(['recr
 async def appForward(request:Request,id:int,update:str|None=None,user:dict=Depends(RoleCheck(['recruiter','staffing']))):
   auth_token=request.headers.get("Authorization")
   internal_headers={"Authorization":auth_token} if auth_token else {}
-  async with app.state.messageSesh.put('http://127.0.0.1:8002/forward',params={"id":id,"update":update},headers=internal_headers) as resp:
+  async with app.state.messageSesh.put(f'{APPLICATION_SERVICE_URL}/forward',params={"id":id,"update":update},headers=internal_headers) as resp:
     main=await resp.json()
   return main  
 
@@ -150,7 +151,7 @@ async def appForward(request:Request,id:int,update:str|None=None,user:dict=Depen
 async def appReject(request:Request,id:int,update:str|None=None,user:dict=Depends(RoleCheck(["recruiter","staffing"]))):
   auth_token=request.headers.get("Authorization")
   internal_headers={"Authorization":auth_token} if auth_token else {}
-  async with app.state.messageSesh.put('http://127.0.0.1:8002/statusRejecter',params={"app_id":id,"update":update},headers=internal_headers) as resp:
+  async with app.state.messageSesh.put(f'{APPLICATION_SERVICE_URL}/statusRejecter',params={"app_id":id,"update":update},headers=internal_headers) as resp:
       main=await resp.json()
   return main
   
@@ -158,7 +159,7 @@ async def appReject(request:Request,id:int,update:str|None=None,user:dict=Depend
 # a recuiter to see the entire history
 @app.get("/progress",summary="endpoint to view progress",description="endpoint to get the progress of a candidate for a jobposting",status_code=200)
 async def appProgress(session:SessionDep,app_id:int,user:dict=Depends(RoleCheck(['recruiter','staffing']))):
-  async with app.state.messageSesh.get('http://127.0.0.1:8002/application',params={"id":app_id}) as resp:
+  async with app.state.messageSesh.get(f'{APPLICATION_SERVICE_URL}/application',params={"id":app_id}) as resp:
     application=await resp.json()
     if resp.status!=200:
       raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,detail=application.get('detail'))
@@ -316,7 +317,7 @@ def tagExecJob(session:SessionDep,job_id:int,exec_id:int,user:dict=Depends(RoleC
 async def clientApplications(request:Request,id:int,user:dict=Depends(RoleCheck(["recruiter","staffing"]))):
    auth_token=request.headers.get("Authorization")
    token={"Authorization":auth_token} if auth_token else {}
-   async with app.state.messageSesh.get("http://127.0.0.1:8002/applications",params={"cand_id":id},headers=token) as resp:
+   async with app.state.messageSesh.get(f"{APPLICATION_SERVICE_URL}/applications",params={"cand_id":id},headers=token) as resp:
       applications= await resp.json()
 
       if resp.status!=200:
