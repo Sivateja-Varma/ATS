@@ -15,8 +15,10 @@ from langchain_classic.chains.retrieval import create_retrieval_chain
 from langchain_core.output_parsers import ListOutputParser
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import FAISS
+from langchain_groq import ChatGroq
 from langchain_ollama import OllamaEmbeddings,ChatOllama
 from .models import Seeker,SeekerPublic,SeekerCreation,SeekerUpdate
+from langchain_huggingface import HuggingFaceEmbeddings
 from .db import SessionDep,Session,engine
 from Shared.service_urls import AUTH_SERVICE_URL, APPLICATION_SERVICE_URL, RECRUITER_SERVICE_URL, SEEKER_SERVICE_URL
 from sqlmodel import select,String,cast
@@ -32,7 +34,7 @@ class ExtractedSkills(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):
-  basellm=ChatOllama(model='gemma2:2b')
+  basellm=ChatGroq(model='openai/gpt-oss-120b')
   app.state.llm=basellm.with_structured_output(ExtractedSkills)
   app.state.messageSesh=aiohttp.ClientSession()
   yield
@@ -82,7 +84,11 @@ def workPipeline(path,id):
     docs=loader.load()
     splitter=RecursiveCharacterTextSplitter(chunk_size=300,chunk_overlap=30)
     splits=splitter.split_documents(docs)
-    embedding=OllamaEmbeddings(model='mxbai-embed-large:latest')
+    embedding = HuggingFaceEmbeddings(
+    model_name="sentence-transformers/all-MiniLM-L6-v2",
+    model_kwargs={"device": "cpu"},  # Change to "cuda" if you have an NVIDIA GPU
+    encode_kwargs={"normalize_embeddings": True},
+)
 
     db=FAISS.from_documents(splits,embedding)
     # print('i am here')
