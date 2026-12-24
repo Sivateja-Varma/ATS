@@ -8,7 +8,7 @@ import aiofiles
 from pydantic import BaseModel,Field as PydanticField
 from typing import Annotated,List
 from langchain_community.document_loaders import PyPDFLoader
-from langchain_core.runnables import RunnablePassthrough
+from langchain_core.runnables import RunnablePassthrough,RunnableLambda
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
 from langchain_core.prompts import ChatPromptTemplate,MessagesPlaceholder
 from langchain_classic.chains.retrieval import create_retrieval_chain
@@ -84,43 +84,46 @@ def workPipeline(path,id):
     docs=loader.load()
     splitter=RecursiveCharacterTextSplitter(chunk_size=300,chunk_overlap=30)
     splits=splitter.split_documents(docs)
-    embedding = HuggingFaceEmbeddings(
-    model_name="sentence-transformers/all-MiniLM-L6-v2",
-    model_kwargs={"device": "cpu"},  # Change to "cuda" if you have an NVIDIA GPU
-    encode_kwargs={"normalize_embeddings": True},
-)
+    # embedding = HuggingFaceEmbeddings(
+    # model_name="sentence-transformers/all-MiniLM-L6-v2",
+    # model_kwargs={"device": "cpu"},  # Change to "cuda" if you have an NVIDIA GPU
+    # encode_kwargs={"normalize_embeddings": True},
 
-    db=FAISS.from_documents(splits,embedding)
-    # print('i am here')
-    ret=db.as_retriever(k=10)
+    # db=FAISS.from_documents(splits,embedding)
+    # # print('i am here')
+    # ret=db.as_retriever(k=10)
     template=ChatPromptTemplate.from_messages(
     [('system','do not hallucinate and only use the {context} as ur sole knowledge base and the main task is to parse the given documents and extract technical keywords from the resume docs example list ["java","python","javascript"], even if u find anything remotely similar to these words for example reactjs is react and react is reactjs capital or small letter doesnt matter but the final words parsed should all be small and also look for sections like "Technical Skills" or "Tech Stack" which already has all the skills listed'),
     ("user","{input}")]
     )
     # print('i am here2')
     chain = (
-            {"context": ret | format_docs, "input": RunnablePassthrough()}
-            | template
-            | app.state.llm
-        )
+        {
+            "context": RunnableLambda(lambda _: format_docs(splits)),
+            "input": RunnablePassthrough(),
+        }
+        | template
+        | app.state.llm
+    )
     structured_data: ExtractedSkills = chain.invoke("Extract all technical skills, including programming languages, frameworks, libraries, databases, cloud platforms, DevOps tools, and version control systems. But do not include side headings all the things extracted should be individual strings")
 
     if structured_data and hasattr(structured_data, 'skills'):
-            strengths = structured_data.skills 
-            with Session(engine) as session:
-                seeker=session.get(Seeker,id)    
-                if seeker:
-                  seeker.strengths=strengths 
-                  seeker.resume_processing_status="completed"  
-                session.commit()
-                session.refresh(seeker)
-  except Exception as e:
+      strengths = structured_data.skills
+      with Session(engine) as session:
+        seeker=session.get(Seeker,id)
+        if seeker:
+          seeker.strengths=strengths
+          seeker.resume_processing_status="completed"
+          session.commit()
+          session.refresh(seeker)
+  except Exception:
+    # logger.exception("Resume processing failed for seeker id %s", id)
     with Session(engine) as session:
-                    seeker=session.get(Seeker,id)    
-                    if seeker:
-                      seeker.resume_processing_status="failed"  
-                    session.commit()
-                    session.refresh(seeker)             
+      seeker=session.get(Seeker,id)
+      if seeker:
+        seeker.resume_processing_status="failed"
+        session.commit()
+        session.refresh(seeker)
        
 
 
