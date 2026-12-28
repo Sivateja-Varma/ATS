@@ -233,23 +233,42 @@ async function authSubmit(event) {
     state.user = users.find((person) => person.email === form.get('email'));
     if (!state.user) throw new Error('Your account was created, but the profile could not be loaded. Please sign in again.');
     localStorage.setItem('ats_token', state.token); localStorage.setItem('ats_user', JSON.stringify(state.user));
-    state.page = 'overview'; await loadWorkspace();
+    state.page = 'overview'; await loadWorkspace({ notifyErrors: true });
     if (state.user.role === 'seeker' && !state.seeker) { state.page = 'profile'; render(); notify('Create your seeker profile and add a resume to get started.'); }
     else { render(); notify(`Welcome ${state.user.name.split(' ')[0]}.`); }
   } catch (error) { renderAuth(); notify(error.message, 'error'); }
   finally { setBusy(false); }
 }
-async function loadWorkspace() {
+let applicationDashboardRequest = null;
+async function loadApplicationDashboard({ notifyErrors = false } = {}) {
+  if (!state.user) return false;
+  if (applicationDashboardRequest) return applicationDashboardRequest;
+  const recruiter = ['recruiter', 'staffing'].includes(state.user.role);
+  applicationDashboardRequest = (async () => {
+    try {
+      if (recruiter) state.applications = await api('applications', '/applications');
+      else state.myApplications = await api('seeker', '/myapplications');
+      return true;
+    } catch (error) {
+      if (notifyErrors) notify(`Could not refresh applications: ${error.message}`, 'error');
+      return false;
+    } finally {
+      applicationDashboardRequest = null;
+    }
+  })();
+  return applicationDashboardRequest;
+}
+async function loadWorkspace({ notifyErrors = false } = {}) {
   const recruiter = ['recruiter', 'staffing'].includes(state.user?.role);
   const jobsPromise = api('recruiter', '/postings').catch(() => []);
   const seekerPromise = recruiter ? Promise.resolve(null) : api('seeker', `/authSeeker?id=${state.user.id}`).then((person) => person?.id ? api('seeker', `/seeker?id=${person.id}`).catch(() => person) : null).catch(() => null);
-  const applicationPromise = recruiter ? api('applications', '/applications').catch(() => []) : Promise.resolve([]);
-  const myApplicationsPromise = recruiter ? Promise.resolve([]) : api('seeker', '/myapplications').catch(() => []);
+  const applicationPromise = loadApplicationDashboard({ notifyErrors });
   const clientsPromise = recruiter ? api('recruiter', '/clients').catch(() => JSON.parse(localStorage.getItem('ats_clients') || '[]')) : Promise.resolve([]);
   const recruiterAccountsPromise = state.user?.role === 'staffing' ? api('auth', '/users').then((users) => users.filter((user) => user.role === 'recruiter')).catch(() => []) : Promise.resolve([]);
-  [state.jobs, state.seeker, state.applications, state.clients, state.myApplications, state.recruiterAccounts] = await Promise.all([jobsPromise, seekerPromise, applicationPromise, clientsPromise, myApplicationsPromise, recruiterAccountsPromise]);
+  [state.jobs, state.seeker, state.clients, state.recruiterAccounts] = await Promise.all([jobsPromise, seekerPromise, clientsPromise, recruiterAccountsPromise]);
   if (recruiter) state.seeker = null;
   if (state.selectedJob) await loadApplicants(state.selectedJob);
+  return applicationPromise;
 }
 async function loadApplicants(jobId) {
   state.selectedJob = jobId;
@@ -272,8 +291,10 @@ function bindCommon() {
   document.querySelectorAll('[data-page]').forEach((button) => button.addEventListener('click', async () => {
     if (button.dataset.page === 'talent' && state.candidates.length === 0) await searchTalent();
     if (button.dataset.page === 'all-applications') {
+      await loadApplicationDashboard({ notifyErrors: true });
       try { state.candidates = await api('seeker', '/seekers'); } catch { state.candidates = []; }
     }
+    if (button.dataset.page === 'applications') await loadApplicationDashboard({ notifyErrors: true });
     state.page = button.dataset.page; render();
   }));
   document.querySelectorAll('[data-action]').forEach((button) => button.addEventListener('click', () => handleAction(button.dataset.action, button.dataset.id, button.dataset.viewPage, button.dataset.mode)));
@@ -304,7 +325,11 @@ async function handleAction(action, id, viewPage, mode) {
       }
       return;
     }
-    if (action === 'refresh') { await loadWorkspace(); render(); notify('Workspace refreshed.'); }
+    if (action === 'refresh') {
+      const applicationsLoaded = await loadWorkspace({ notifyErrors: true });
+      render();
+      if (applicationsLoaded) notify('Workspace refreshed.');
+    }
     if (action === 'search-jobs') await searchJobs();
     if (action === 'new-job') showJobModal();
     if (action === 'client-add-job') showJobModal(Number(id));
@@ -486,6 +511,14 @@ function signOut() {
   document.querySelector('.popover-menu')?.remove();
   state.authMode = 'login'; render();
 }
+async function refreshVisibleApplicationDashboard() {
+  if (!state.token || document.visibilityState !== 'visible' || !['all-applications', 'applications'].includes(state.page)) return;
+  const refreshed = await loadApplicationDashboard();
+  if (refreshed && document.visibilityState === 'visible') render();
+}
+window.addEventListener('focus', refreshVisibleApplicationDashboard);
+document.addEventListener('visibilitychange', refreshVisibleApplicationDashboard);
+setInterval(refreshVisibleApplicationDashboard, 30000);
 document.addEventListener('click', async (event) => {
   const closer = event.target.closest('[data-close]');
   if (closer) {
@@ -509,7 +542,11 @@ document.addEventListener('click', async (event) => {
     const action = item.dataset.menuAction;
     document.querySelector('.popover-menu')?.remove();
     if (action === 'workspace-home') { state.page = 'overview'; render(); }
-    if (action === 'workspace-refresh') { await loadWorkspace(); render(); notify('Workspace refreshed.'); }
+    if (action === 'workspace-refresh') {
+      const applicationsLoaded = await loadWorkspace({ notifyErrors: true });
+      render();
+      if (applicationsLoaded) notify('Workspace refreshed.');
+    }
     if (action === 'service-health') await showServiceHealth();
     if (action === 'demo-info') showUtilityModal('About this demo', '<p class="utility-copy">Northstar connects candidate discovery, jobs, applications, and authentication across four local FastAPI services.</p><div class="health-detail-list"><div class="health-detail-row"><span>Workspace</span><b>Local demo</b></div><div class="health-detail-row"><span>API routing</span><b>Vite development proxy</b></div></div>');
     if (action === 'profile-page') { state.page = 'profile'; render(); }
@@ -647,5 +684,5 @@ function bindProfile() {
   document.querySelector('#resume-input')?.addEventListener('change', async (event) => { const file = event.target.files[0]; if (!file) return; const form = new FormData(); form.append('resume', file); try { state.seeker = await api('seeker', state.seeker ? '/updateResume' : '/registerSeeker', { method: state.seeker ? 'PUT' : 'POST', form }); await loadWorkspace(); render(); notify('Resume uploaded. Skills are being processed.'); } catch (error) { notify(error.message, 'error'); } });
 }
 
-if (state.user && state.token) { loadWorkspace().then(render).catch(() => { render(); }); }
+if (state.user && state.token) { loadWorkspace({ notifyErrors: true }).then(render).catch(() => { render(); }); }
 else { state.authMode = 'login'; render(); }
