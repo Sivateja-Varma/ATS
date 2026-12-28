@@ -30,7 +30,7 @@ def allJobPost(session:SessionDep,keywords:List[str]|None=Query(default=None)):
   if keywords:
      postings=session.exec(select(JobPost).where(cast(JobPost.keywords,JSONB).has_any(array(keywords)))).fetchall()
      for posting in postings:
-          final.append({"id":posting.id,"status":posting.status,"role":posting.role,"rounds":posting.rounds,"description":posting.description,"client":posting.client.client_name,"keywords":posting.keywords})
+          final.append({"id":posting.id,"status":posting.status,"role":posting.role,"rounds":posting.rounds,"description":posting.description,"client":posting.client.client_name if posting.client else None,"keywords":posting.keywords})
      return final
      
      
@@ -39,7 +39,7 @@ def allJobPost(session:SessionDep,keywords:List[str]|None=Query(default=None)):
 #   for posting in postings:
 #      session.get(Client,posting.)
   for posting in postings:
-     final.append({"id":posting.id,"status":posting.status,"role":posting.role,"rounds":posting.rounds,"description":posting.description,"client":posting.client.client_name,"keywords":posting.keywords})
+     final.append({"id":posting.id,"status":posting.status,"role":posting.role,"rounds":posting.rounds,"description":posting.description,"client":posting.client.client_name if posting.client else None ,"keywords":posting.keywords})
      
      
   return final
@@ -50,7 +50,7 @@ def oneJobPost(session:SessionDep,id:int):
   if posting is None:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="posting not available")
   if posting:
-     return {"id":posting.id,"status":posting.status,"role":posting.role,"rounds":posting.rounds,"description":posting.description,"client":posting.client.client_name,"keywords":posting.keywords}
+     return {"id":posting.id,"status":posting.status,"role":posting.role,"rounds":posting.rounds,"description":posting.description,"client":posting.client.client_name if posting.client else None,"keywords":posting.keywords}
 
 @app.post("/createPosting")
 def createPosting(job:JobPostPublic,session:SessionDep,recruiter:dict=Depends(RoleCheck(['recruiter','staffing']))):

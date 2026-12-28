@@ -47,7 +47,7 @@ function readableError(value, fallback = 'Something went wrong. Please try again
   return fallback;
 }
 function initials(value = 'N') { return value.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase(); }
-function resumeUrl(path) { const value = String(path || ''); const marker = value.lastIndexOf('Resumes/'); const tail = marker < 0 ? '' : value.slice(marker + 8); return tail && tail !== 'None' ? `${paths.seeker}/Resumes/${encodeURIComponent(tail)}` : ''; }
+function hasResume(path) { const value = String(path || ''); return Boolean(value && value !== 'None' && !value.endsWith('/None') && value !== 'Profile Deleted / Anonymised'); }
 function authHeaders(extra = {}) { return { ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}), ...extra }; }
 async function api(service, path, { method = 'GET', body, form } = {}) {
   const options = { method, headers: authHeaders() };
@@ -151,11 +151,11 @@ function allApplicationsPage() {
   const list = filtered.map((application) => {
     const job = state.jobs.find((item) => Number(item.id) === Number(application.job_id));
     const candidate = state.candidates.find((item) => Number(item.id) === Number(application.cand_id));
-    const resume = resumeUrl(application.resume_path);
+    const resume = hasResume(application.resume_path);
     const date = application.applied_at ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(application.applied_at)) : '—';
     const feedback = Object.entries(application.round_feedback || {});
     const feedbackBlock = feedback.length ? `<details class="all-app-feedback"><summary>Interview feedback · ${feedback.length}</summary><div>${feedback.map(([round, note]) => `<p><b>${esc(['selected', 'rejected'].includes(round) ? round : `Round ${round}`)}</b><span>${esc(note || 'No feedback left')}</span></p>`).join('')}</div></details>` : '';
-    return `<article class="all-application-row"><div class="all-app-person"><span class="avatar candidate-avatar">${initials(candidate?.name || `C${application.cand_id}`)}</span><div><b>${esc(candidate?.name || `Candidate #${application.cand_id}`)}</b><small>${esc(candidate?.email || (application.resume_path === 'Profile Deleted / Anonymised' ? 'Profile anonymized' : 'Candidate'))}</small></div></div><div class="all-app-role"><b>${esc(job?.role || `Job #${application.job_id}`)}</b><small>JOB-${String(application.job_id).padStart(4, '0')} · App #${application.id}</small></div><div class="all-app-match"><b>${application.score || 0}</b><small>skills</small></div><span class="status-pill ${esc(application.status)}">${esc(application.status)}</span><time>${date}</time><div class="all-app-actions">${resume ? `<a class="text-btn" href="${esc(resume)}" target="_blank" rel="noreferrer">Resume ↗</a>` : ''}<button class="text-btn" data-action="progress" data-id="${application.id}">History ↗</button></div>${feedbackBlock}</article>`;
+    return `<article class="all-application-row"><div class="all-app-person"><span class="avatar candidate-avatar">${initials(candidate?.name || `C${application.cand_id}`)}</span><div><b>${esc(candidate?.name || `Candidate #${application.cand_id}`)}</b><small>${esc(candidate?.email || (application.resume_path === 'Profile Deleted / Anonymised' ? 'Profile anonymized' : 'Candidate'))}</small></div></div><div class="all-app-role"><b>${esc(job?.role || `Job #${application.job_id}`)}</b><small>JOB-${String(application.job_id).padStart(4, '0')} · App #${application.id}</small></div><div class="all-app-match"><b>${application.score || 0}</b><small>skills</small></div><span class="status-pill ${esc(application.status)}">${esc(application.status)}</span><time>${date}</time><div class="all-app-actions">${resume ? `<button class="text-btn" data-action="open-resume" data-id="${application.cand_id}">Resume ↗</button>` : ''}<button class="text-btn" data-action="progress" data-id="${application.id}">History ↗</button></div>${feedbackBlock}</article>`;
   }).join('');
   return `${pageHead('YOUR RECRUITING PIPELINE', 'All applications', 'One view across every role, from new submissions to final outcomes.', `<button class="btn btn-secondary" data-action="refresh">↻ <span>Refresh</span></button>`)}<div class="all-app-summary"><div><strong>${state.applications.length}</strong><span>Total applications</span></div><div><strong>${counts.submitted + counts.reviewed}</strong><span>In progress</span></div><div><strong>${counts.selected}</strong><span>Selected</span></div><div><strong>${counts.rejected + counts.withdraw}</strong><span>Closed</span></div></div><div class="all-app-toolbar"><label class="search-box"><span>⌕</span><input id="application-search" value="${esc(state.applicationSearch)}" placeholder="Search candidate, role, or application ID" /></label><button class="filter-btn" data-action="refresh">↻ <span>Refresh</span></button></div><div class="status-tabs">${statuses.map((status) => `<button class="status-tab ${selected === status ? 'selected' : ''}" data-application-filter="${status}">${status === 'all' ? 'All applications' : status[0].toUpperCase() + status.slice(1)}<span>${counts[status]}</span></button>`).join('')}</div><div class="all-app-list">${list || empty('↗', 'No applications in this view', 'Try another status or search term.')}</div>`;
 }
@@ -180,9 +180,9 @@ function applicationsPage() {
 }
 function profilePage() {
   const seeker = state.seeker || {};
-  const resume = resumeUrl(seeker.resume_path);
+  const resume = hasResume(seeker.resume_path);
   return `${pageHead('YOUR PROFILE', 'A little about you', 'Help the right opportunities find their way to you.', `<button class="btn btn-secondary" data-action="refresh">↻ <span>Refresh profile</span></button>`)}
-    <div class="profile-layout"><section class="panel profile-card"><div class="profile-banner"></div><div class="profile-avatar">${initials(state.user.name)}</div><div class="profile-card-body"><div class="profile-card-head"><div><h2>${esc(seeker.name || state.user.name)}</h2><p>${esc(seeker.email || state.user.email)}</p></div><span class="status-pill ${seeker.resume_processing_status === 'completed' ? 'open' : 'hold'}">${esc(seeker.resume_processing_status || 'profile needed')}</span></div><div class="profile-divider"></div><div class="detail-label">SKILLS & STRENGTHS</div><div class="tag-row profile-tags">${(seeker.strengths || []).map((skill) => `<span class="tag">${esc(skill)}</span>`).join('') || '<span class="quiet-copy">Your resume skills will appear here after processing.</span>'}</div><div class="profile-divider"></div><div class="detail-label">RESUME</div>${resume ? `<a class="resume-link" href="${esc(resume)}" target="_blank" rel="noreferrer">▧ &nbsp;View your resume <span>↗</span></a>` : '<span class="quiet-copy">No resume on file yet.</span>'}<div class="upload-card"><div><b>${resume ? 'Upload a fresh resume' : 'Add your resume'}</b><p>PDF works best. We’ll take it from there.</p></div><label class="btn btn-small btn-secondary upload-label">Choose file<input id="resume-input" type="file" accept="application/pdf,.pdf" hidden /></label></div></div></section>
+    <div class="profile-layout"><section class="panel profile-card"><div class="profile-banner"></div><div class="profile-avatar">${initials(state.user.name)}</div><div class="profile-card-body"><div class="profile-card-head"><div><h2>${esc(seeker.name || state.user.name)}</h2><p>${esc(seeker.email || state.user.email)}</p></div><span class="status-pill ${seeker.resume_processing_status === 'completed' ? 'open' : 'hold'}">${esc(seeker.resume_processing_status || 'profile needed')}</span></div><div class="profile-divider"></div><div class="detail-label">SKILLS & STRENGTHS</div><div class="tag-row profile-tags">${(seeker.strengths || []).map((skill) => `<span class="tag">${esc(skill)}</span>`).join('') || '<span class="quiet-copy">Your resume skills will appear here after processing.</span>'}</div><div class="profile-divider"></div><div class="detail-label">RESUME</div>${resume ? `<button class="resume-link" data-action="open-resume" data-id="${seeker.id}">▧ &nbsp;View your resume <span>↗</span></button>` : '<span class="quiet-copy">No resume on file yet.</span>'}<div class="upload-card"><div><b>${resume ? 'Upload a fresh resume' : 'Add your resume'}</b><p>PDF works best. We’ll take it from there.</p></div><label class="btn btn-small btn-secondary upload-label">Choose file<input id="resume-input" type="file" accept="application/pdf,.pdf" hidden /></label></div></div></section>
     <section class="panel profile-edit"><div class="panel-heading"><div><div class="eyebrow">ACCOUNT DETAILS</div><h2>Keep things current</h2></div><span class="panel-ornament">✳</span></div><form id="profile-form" class="form-stack"><label class="field-label">Full name<input name="name" required value="${esc(state.user.name || '')}" /></label><label class="field-label">Email address<input name="email" type="email" required value="${esc(state.user.email || '')}" /></label><div class="profile-note"><span>✦</span><p>Your profile is kept in sync across Northstar services, so your details stay consistent.</p></div><button class="btn btn-primary" type="submit">Save profile <span>↗</span></button></form><div class="danger-zone"><div><b>Close your account</b><p>Remove access to your Northstar profile.</p></div><button class="text-btn danger-text" data-action="delete-account">Delete account</button></div></section></div>`;
 }
 function talentPage() {
@@ -287,6 +287,20 @@ async function handleAction(action, id, viewPage, mode) {
       if (['jobs', 'talent'].includes(viewPage) && ['grid', 'list'].includes(mode)) {
         state.viewModes[viewPage] = mode;
         render();
+      }
+      return;
+    }
+    if (action === 'open-resume') {
+      const resumeWindow = window.open('about:blank', '_blank');
+      if (resumeWindow) resumeWindow.opener = null;
+      try {
+        const result = await api('seeker', `/resumeDownload?id=${encodeURIComponent(id)}`);
+        if (!result?.url) throw new Error('The resume download link was not returned.');
+        if (resumeWindow) resumeWindow.location.href = result.url;
+        else window.location.href = result.url;
+      } catch (error) {
+        resumeWindow?.close();
+        throw error;
       }
       return;
     }
@@ -400,9 +414,9 @@ function renderApplicantsModal(jobId) {
   const job = state.jobs.find((item) => item.id === Number(jobId));
   const content = state.pipelineApplications.length ? state.pipelineApplications.map((item) => {
     const candidate = state.candidates.find((person) => person.id === item.cand_id) || {};
-    const resume = resumeUrl(candidate.resume_path || item.resume_path);
+    const resume = hasResume(candidate.resume_path || item.resume_path);
     const resumeLink = resume
-      ? `<a class="resume-action" href="${esc(resume)}" target="_blank" rel="noreferrer">▧ &nbsp;View resume <span>↗</span></a>`
+      ? `<button class="resume-action" data-action="open-resume" data-id="${item.cand_id}">▧ &nbsp;View resume <span>↗</span></button>`
       : `<span class="resume-hint">${item.resume_path === 'Profile Deleted / Anonymised' ? 'Resume unavailable · profile anonymized' : 'No resume on file'}</span>`;
     const canAdvance = ['submitted', 'reviewed'].includes(item.status);
     const feedback = item.round_feedback && Object.keys(item.round_feedback).length
@@ -578,14 +592,15 @@ function showCandidateApplications(candidate, response) {
   const count = Number.isFinite(reportedCount) ? reportedCount : applications.length;
   const atLimit = count >= 5;
   const overLimit = count > 5;
-  const resume = resumeUrl(candidate.resume_path);
+  const resume = hasResume(candidate.resume_path);
   const list = applications.length ? applications.map((application) => {
     const job = state.jobs.find((item) => Number(item.id) === Number(application.job_id));
     const appliedAt = application.applied_at ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(application.applied_at)) : 'Date unavailable';
     return `<article class="candidate-application-row"><div><b>${esc(job?.role || `Job #${application.job_id}`)}</b><small>JOB-${String(application.job_id || '—').padStart(4, '0')} · ${appliedAt}</small></div><span class="status-pill ${esc(application.status || 'submitted')}">${esc(application.status || 'submitted')}</span></article>`;
   }).join('') : empty('↗', 'No applications found', 'This candidate has no application records yet.');
   document.querySelector('.modal-backdrop[data-close="candidate-applications"]')?.remove();
-  document.body.insertAdjacentHTML('beforeend', `<div class="modal-backdrop" data-close="candidate-applications"><section class="modal wide-modal candidate-application-modal" role="dialog" aria-modal="true" aria-labelledby="candidate-applications-title"><div class="modal-head"><div><div class="eyebrow">CANDIDATE PROFILE · #${esc(candidate.id)}</div><h2 id="candidate-applications-title">${esc(candidate.name || `Candidate #${candidate.id}`)}</h2><p class="modal-subtitle">${esc(candidate.email || 'Candidate')}</p></div><button class="icon-btn close-modal" type="button" data-close="candidate-applications" aria-label="Close">×</button></div><div class="candidate-usage-summary ${overLimit ? 'over-limit' : atLimit ? 'at-limit' : ''}"><div><strong>${count}</strong><span>${count === 1 ? 'application' : 'applications'} in the record</span></div><div class="candidate-usage-meter"><span style="width:${Math.min(count / 5 * 100, 100)}%"></span></div><p>${overLimit ? `This candidate is ${count - 5} over the staffing allowance of 5 applications.` : atLimit ? 'This candidate has used the staffing allowance of 5 applications.' : `${5 - count} of 5 applications remain in the staffing allowance.`}</p></div>${(candidate.strengths || []).length ? `<div class="tag-row candidate-profile-skills">${candidate.strengths.map((skill) => `<span class="tag">${esc(skill)}</span>`).join('')}</div>` : ''}${resume ? `<a class="resume-link candidate-profile-resume" href="${esc(resume)}" target="_blank" rel="noreferrer">▧ &nbsp;View resume <span>↗</span></a>` : ''}<section class="candidate-application-history"><div class="client-section-heading"><div><div class="eyebrow">APPLICATION HISTORY</div><h3>${applications.length} records</h3></div></div><div class="candidate-application-list">${list}</div></section></section></div>`);
+  document.body.insertAdjacentHTML('beforeend', `<div class="modal-backdrop" data-close="candidate-applications"><section class="modal wide-modal candidate-application-modal" role="dialog" aria-modal="true" aria-labelledby="candidate-applications-title"><div class="modal-head"><div><div class="eyebrow">CANDIDATE PROFILE · #${esc(candidate.id)}</div><h2 id="candidate-applications-title">${esc(candidate.name || `Candidate #${candidate.id}`)}</h2><p class="modal-subtitle">${esc(candidate.email || 'Candidate')}</p></div><button class="icon-btn close-modal" type="button" data-close="candidate-applications" aria-label="Close">×</button></div><div class="candidate-usage-summary ${overLimit ? 'over-limit' : atLimit ? 'at-limit' : ''}"><div><strong>${count}</strong><span>${count === 1 ? 'application' : 'applications'} in the record</span></div><div class="candidate-usage-meter"><span style="width:${Math.min(count / 5 * 100, 100)}%"></span></div><p>${overLimit ? `This candidate is ${count - 5} over the staffing allowance of 5 applications.` : atLimit ? 'This candidate has used the staffing allowance of 5 applications.' : `${5 - count} of 5 applications remain in the staffing allowance.`}</p></div>${(candidate.strengths || []).length ? `<div class="tag-row candidate-profile-skills">${candidate.strengths.map((skill) => `<span class="tag">${esc(skill)}</span>`).join('')}</div>` : ''}${resume ? `<button class="resume-link candidate-profile-resume" data-action="open-resume" data-id="${candidate.id}">▧ &nbsp;View resume <span>↗</span></button>` : ''}<section class="candidate-application-history"><div class="client-section-heading"><div><div class="eyebrow">APPLICATION HISTORY</div><h3>${applications.length} records</h3></div></div><div class="candidate-application-list">${list}</div></section></section></div>`);
+  bindModalActions();
 }
 function showClientDashboard(history) {
   document.querySelector('.modal-backdrop[data-close="history"]')?.remove();
